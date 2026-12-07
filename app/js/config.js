@@ -20,4 +20,4 @@ export const API_URL = LOCAL_API_URL ?? localStorage.getItem('apiUrl') ?? (isLoc
 export const CURRENCY = 'GHS';
 // Bumped by hand alongside README's version header and tauri.conf.json's "version" -- shown
 // in the startup console log (main.js) and in Settings -> Help & Support (settings.js).
-export const APP_VERSION = '0.19.0';
+export const APP_VERSION = '1.0.0';

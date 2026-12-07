@@ -1,4 +1,4 @@
-# The ChurchFlow (v0.19.0 — added a fully offline one-PC Windows edition with automatic backups (see "Offline edition" below); v0.18 added "Forgot password" email reset (see "Forgot password" below); v0.17 added a Mac/Windows desktop app (see "Desktop app" below) and per-IP rate limiting on every public endpoint (see "Server hardening"); QR self-check-in landed in v0.16, WhatsApp broadcast + check-in-by-reply in v0.15, online giving via Paystack in v0.14)
+# The ChurchFlow (v1.0.0 — first release. v0.19 added a fully offline one-PC Windows edition with automatic backups (see "Offline edition" below); v0.18 added "Forgot password" email reset (see "Forgot password" below); v0.17 added a Mac/Windows desktop app (see "Desktop app" below) and per-IP rate limiting on every public endpoint (see "Server hardening"); QR self-check-in landed in v0.16, WhatsApp broadcast + check-in-by-reply in v0.15, online giving via Paystack in v0.14)
 
 A multi-tenant, local-first church management system: works fully offline on each device and syncs when a connection is available. Built to be sold to many churches.
 

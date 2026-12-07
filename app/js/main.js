@@ -6,7 +6,7 @@ import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, 
 import { icon } from './icons.js';
 import { openRestore } from './restore.js';
 
-console.log(`The ChurchFlow build: v${APP_VERSION} (forgot password)`); // sanity check: confirms which build the browser actually loaded
+console.log(`The ChurchFlow build: v${APP_VERSION}`); // sanity check: confirms which build the browser actually loaded
 
 const repo = createRepo(idbStore(), { baseUrl: API_URL });
 const root = document.getElementById('app');
