@@ -419,7 +419,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
   const sections = [
     ['account', 'My account', [
     h('div', { class: 'card', id: 'my-profile' }, h('b', {}, 'My profile'), profile),
-    h('div', { class: 'card' }, h('b', {}, 'Password'), pw),
+    h('div', { class: 'card', id: 'my-password' }, h('b', {}, 'Password'), pw),
     h('div', { class: 'card' }, h('b', {}, 'Appearance'),
       h('p', { class: 'hint' }, 'Only affects this device/browser — everyone signed in here chooses their own.'), themeTabs),
     isLocalEdition && user.role === 'owner' && recoveryCard(),

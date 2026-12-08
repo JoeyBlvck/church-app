@@ -5,6 +5,7 @@ import { checkForUpdate, signOutIfInstalledOutsideUpdater } from './updater.js';
 import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, daysUntil, countdownLabel, sum, money, passwordField, modal, isNetworkError, brandLogo, progress, revealInSettings } from './ui.js';
 import { icon } from './icons.js';
 import { openRestore } from './restore.js';
+import { getTheme, setTheme } from './theme.js';
 
 console.log(`The ChurchFlow build: v${APP_VERSION}`); // sanity check: confirms which build the browser actually loaded
 
@@ -353,16 +354,39 @@ async function renderScreen() {
     : h('div', { class: 'status', role: 'status' }, h('span', { class: online ? 'dot' : 'dot off' }),
     !online ? 'Offline — changes are saved on this device' : syncing ? 'Syncing…' : lastError || 'Online',
     pending ? ` · ${pending} waiting to sync` : ' · all saved');
+  // Shared by the sidebar's Sign out and the account menu's.
+  const signOut = async () => {
+    if (isLocalEdition) await sync(); // make sure everything is saved to this PC's records first
+    else if (pending && !confirm(`${pending} changes haven't synced yet. They'll be kept if you sign back into this church on this device, but lost if a different church signs in here first. Sign out anyway?`)) return;
+    await repo.logout(); setTab(null); render();
+  };
   const topBar = [status];
   const searchBar = globalSearchBar(tabs, members, ministries, programmes, notices);
   if (searchBar) topBar.push(searchBar);
   topBar.push(notificationBell(notifItems, (t) => ctx.go(t), ctx.rerender));
-  // Clicking your own name/avatar jumps straight to "My profile" inside Settings — every role
-  // can reach Settings (see TABS above), so this is always safe regardless of who's signed in.
-  const goToProfile = () => { setTab('settings'); render().then(() => revealInSettings('my-profile')); };
-  topBar.push(h('div', { class: 'account click', role: 'button', tabindex: 0, title: 'View your profile',
-      onclick: goToProfile, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goToProfile(); } } },
-    avatar(user.name, user.photo, 34), h('div', { class: 'who' }, h('b', {}, user.name), h('small', {}, user.role))));
+  // Your name/avatar opens a small account menu (profile, password, light/dark, Settings, sign out)
+  // instead of jumping straight to Settings. Every role can reach Settings (see TABS above), so each
+  // item is safe whoever is signed in. Same <details> menu as elsewhere: the outside-click handler at
+  // the bottom of this file closes it.
+  const openSettingsAt = (id) => { setTab('settings'); render().then(() => { if (id) revealInSettings(id); }); };
+  const dark = getTheme() === 'dark';
+  const acct = h('details', { class: 'menu account-menu' });
+  const acctItem = (label, ico, onclick, danger = false) => h('button', { type: 'button', class: `menu-item ${danger ? 'danger' : ''}`,
+    onclick: () => { acct.removeAttribute('open'); onclick(); } }, icon(ico, { size: 15 }), label);
+  acct.append(
+    h('summary', { class: 'account click', title: 'Your account' },
+      avatar(user.name, user.photo, 34), h('div', { class: 'who' }, h('b', {}, user.name), h('small', {}, user.role)),
+      icon('chevronDown', { size: 14, cls: 'account-caret' })),
+    h('div', { class: 'menu-dropdown account-dropdown' },
+      h('div', { class: 'account-card' }, avatar(user.name, user.photo, 42),
+        h('div', { class: 'account-card-who' }, h('b', {}, user.name), h('small', {}, user.email), h('span', { class: 'pill' }, user.role))),
+      acctItem('My profile', 'members', () => openSettingsAt('my-profile')),
+      acctItem('Change password', 'lock', () => openSettingsAt('my-password')),
+      acctItem(dark ? 'Light mode' : 'Dark mode', dark ? 'sun' : 'moon', () => { setTheme(dark ? 'light' : 'dark'); render(); }),
+      acctItem('Settings', 'settings', () => openSettingsAt(null)),
+      h('div', { class: 'menu-sep' }),
+      acctItem('Sign out', 'signout', () => signOut(), true)));
+  topBar.push(acct);
   // While a sync is running the button shows a spinner and is disabled (it also can't stack a
   // second sync -- sync() itself bails if one is already in progress).
   if (!isLocalEdition) topBar.push(h('button', { class: `btn ghost sm${syncing ? ' busy' : ''}`, disabled: syncing, onclick: () => sync({ quiet: false }) },
@@ -409,11 +433,7 @@ async function renderScreen() {
     h('nav', {}, h('div', { class: 'brand' }, brandMark,
         h('h1', {}, 'The Church', h('span', {}, 'Flow'), h('small', {}, churchSettings.motto || 'Church management'))),
       h('div', { class: 'navlinks' }, navItems),
-      h('button', { class: 'signout', onclick: async () => {
-        if (isLocalEdition) await sync(); // make sure everything is saved to this PC's records first
-        else if (pending && !confirm(`${pending} changes haven't synced yet. They'll be kept if you sign back into this church on this device, but lost if a different church signs in here first. Sign out anyway?`)) return;
-        await repo.logout(); setTab(null); render();
-      } }, h('span', { class: 'ico' }, icon('signout')), h('span', {}, 'Sign out'))),
+      h('button', { class: 'signout', onclick: signOut }, h('span', { class: 'ico' }, icon('signout')), h('span', {}, 'Sign out'))),
     h('main', {}, h('div', { class: 'bar top' }, topBar), h('div', { class: 'view-enter' }, view)),
     mobileTabbar,
     isLocalEdition && await desktopStatusBar(user, pending)));

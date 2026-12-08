@@ -48,6 +48,10 @@ const SHAPES = {
   more: [['circle', { cx: 5, cy: 12, r: 1.8, fill: 'currentColor', stroke: 'none' }],
     ['circle', { cx: 12, cy: 12, r: 1.8, fill: 'currentColor', stroke: 'none' }],
     ['circle', { cx: 19, cy: 12, r: 1.8, fill: 'currentColor', stroke: 'none' }]],
+  // The account menu (main.js): password, and the light/dark switch.
+  lock: [['rect', { x: 5, y: 10.5, width: 14, height: 10, rx: 2.2 }], ['path', { d: 'M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3' }]],
+  moon: [['path', { d: 'M20 14.2A8 8 0 1 1 9.8 4a6.5 6.5 0 0 0 10.2 10.2z' }]],
+  sun: [['circle', { cx: 12, cy: 12, r: 4 }], ['path', { d: 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4' }]],
 };
 
 export function icon(name, { size = 20, cls = '' } = {}) {
