@@ -108,7 +108,7 @@ export async function dashboardView({ repo, user, ministries, members, go }) {
         h('div', { class: 'date-chip' }, h('span', {}, p.occ.toLocaleDateString(undefined, { month: 'short' })), h('b', {}, p.occ.getDate())),
         h('div', { class: 'fi-body' }, h('b', {}, p.name), h('time', {}, [p.occ.toLocaleDateString(undefined, { weekday: 'long' }), p.location].filter(Boolean).join(' · '))),
         h('span', { class: `pill ${p.days <= 1 ? 'warn' : ''}` }, countdownLabel(p.days)))))),
-    h('div', { class: 'grid' },
+    h('div', { class: 'grid home-tiles' },
       wantsPeople && tile('members', members.length, 'Total members', 'members'),
       role !== 'treasurer' && tile('church', ministries.length, 'Active ministries', 'ministries'),
       wantsPeople && tile('attendance', weekAttendance, "This week's attendance", 'attendance'),

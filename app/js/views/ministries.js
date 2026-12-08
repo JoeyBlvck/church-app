@@ -291,6 +291,8 @@ export async function ministriesView({ repo, user, ministries, members, rerender
     return h('div', { class: 'card click', onclick: () => openMinistry(m) },
       h('div', { class: 'ministry-card-head' }, logoBadge(m), h('b', {}, m.name)),
       h('div', { class: 'hint' }, `${n} member${n === 1 ? '' : 's'}${m.leader ? ' · ' + m.leader : ''}`),
+      // A ministry with no meeting day can't receive weekday clock-in scans (see importers.js attendanceTargetForDay).
+      meetDaysOf(m).length ? h('div', { class: 'hint' }, `Meets ${meetLabel(m)}`) : h('div', { class: 'hint warn-text' }, 'No meeting day set'),
       last ? h('p', {}, h('span', { class: 'hint' }, `${fmtDate(last.date)}: `), last.text.length > 90 ? last.text.slice(0, 90) + '…' : last.text) : h('p', { class: 'hint' }, 'No updates yet'),
       // Attendance and Finance both stay inside the ministry's own modal now (see openMinistry)
       // instead of jumping to a separate church-wide page, so these just open that modal.
