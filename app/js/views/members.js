@@ -216,7 +216,8 @@ export async function membersView(ctx) {
   // instead of a modal you open and close per person — Details / Notes / Groups / Giving tabs,
   // the same underlying data the old single long profile modal showed, just split up.
   const DETAIL_TABS = [
-    { key: 'details', label: 'Details' },
+    { key: 'details', label: 'Overview' },
+    { key: 'attendance', label: 'Attendance' },
     { key: 'notes', label: 'Notes' },
     { key: 'groups', label: 'Groups' },
     canSeeGiving && { key: 'giving', label: 'Giving' },
@@ -283,13 +284,37 @@ export async function membersView(ctx) {
       m.phone && { label: 'WhatsApp', icon: 'chat', href: `https://wa.me/${m.phone.replace(/\D/g, '').replace(/^0/, '233')}`, target: '_blank', rel: 'noopener' },
       canWrite && { label: 'Remove', icon: 'trash', danger: true, onclick: async () => { if (await confirmDialog(`Remove ${m.name} from the church register?`, 'Remove')) { await repo.remove('members', m.id); selectedMemberId = null; toast('Member removed'); rerender(); } } },
     ]);
-    const header = h('div', { class: 'people-detail-head' },
+    // ---- profile header: a coloured band with the photo, name, a line of identifiers, status tags
+    // and a few counters on the right, so who this is and how involved they are reads at a glance
+    // before any detail. The photo opens larger on click (it is no longer repeated further down).
+    const openPhoto = () => modal(m.name, h('div', { class: 'photo-lightbox' }, avatar(m.name, m.photo, 260)));
+    const household = households.find((x) => x.id === m.householdId);
+    const thisYear = attended.filter((a) => a.date.startsWith(year));
+    const lateThisYear = thisYear.filter((a) => a.lateIds?.includes(m.id)).length;
+    const ministryNames = (m.ministryIds ?? []).map((id) => mName[id]).filter(Boolean);
+    const sub = [m.deviceUserId && `Clock-in ID ${m.deviceUserId}`, household?.name, m.joined && `Joined ${fmtDate(m.joined)}`].filter(Boolean).join(' · ');
+    const stats = [
+      [String(thisYear.length), user.role === 'leader' ? `At meetings in ${year}` : `Present in ${year}`],
+      [String(lateThisYear), 'Times late'],
+      [String(ministryNames.length), ministryNames.length === 1 ? 'Ministry' : 'Ministries'],
+      canSeeGiving && [money(sum(mine.filter((t) => t.date.startsWith(year)), (t) => t.amount)), `Given in ${year}`],
+    ].filter(Boolean);
+    const header = h('div', {},
       backToList,
-      h('div', { class: 'people-detail-who' }, avatar(m.name, m.photo, 64),
-        h('div', {}, h('h2', {}, m.name, icon('members', { size: 16, cls: 'people-detail-who-ico' })), statusPill(m.status))),
-      h('div', { class: 'actions' }, actionsMenu));
+      h('div', { class: 'profile-hero' },
+        h('button', { type: 'button', class: 'profile-photo', title: 'View larger', onclick: openPhoto }, avatar(m.name, m.photo, 84)),
+        h('div', { class: 'profile-who' },
+          h('h2', {}, m.name),
+          sub && h('div', { class: 'profile-sub' }, sub),
+          h('div', { class: 'profile-tags' },
+            h('span', { class: 'profile-tag' }, m.status || 'member'),
+            m.gender && h('span', { class: 'profile-tag' }, m.gender),
+            ministryNames[0] && h('span', { class: 'profile-tag' }, ministryNames[0]),
+            attended[0] && h('span', { class: 'profile-tag soft' }, `Last seen ${fmtDate(attended[0].date)}`))),
+        h('div', { class: 'profile-stats' }, stats.map(([v, label]) => h('div', { class: 'profile-stat' }, h('b', {}, v), h('span', {}, label)))),
+        h('div', { class: 'profile-actions' }, actionsMenu)));
 
-    const tabsBar = h('div', { class: 'tabs' }, DETAIL_TABS.map((t) => h('button', { type: 'button', class: `tab ${activeDetailTab === t.key ? 'on' : ''}`,
+    const tabsBar = h('div', { class: 'tabs profile-tabs' }, DETAIL_TABS.map((t) => h('button', { type: 'button', class: `tab ${activeDetailTab === t.key ? 'on' : ''}`,
       onclick: () => { activeDetailTab = t.key; renderDetail(m); } }, t.label)));
 
     let content;
@@ -299,44 +324,52 @@ export async function membersView(ctx) {
       content = (m.ministryIds ?? []).length
         ? h('p', {}, (m.ministryIds ?? []).map((id) => h('span', { class: 'pill' }, mName[id] ?? '?')))
         : empty('Not part of any ministry yet.');
+    } else if (activeDetailTab === 'attendance') {
+      // Most recent first. Late is shown as its own tag, so the clock-in lateness rule is visible here too.
+      content = attended.length
+        ? h('div', { class: 'profile-att' }, attended.slice(0, 30).map((a) => h('div', { class: 'profile-att-row' },
+            h('span', { class: 'profile-att-date' }, fmtDate(a.date)),
+            h('span', { class: 'profile-att-svc' }, a.service ?? ''),
+            a.lateIds?.includes(m.id) ? h('span', { class: 'pill warn' }, 'Late') : h('span', { class: 'pill good' }, 'Present'))),
+          attended.length > 30 && h('p', { class: 'hint' }, `+ ${attended.length - 30} earlier — see Attendance for the full record.`))
+        : empty('No attendance recorded yet.');
     } else if (activeDetailTab === 'giving' && canSeeGiving) {
       content = h('div', {},
-        h('div', { class: 'grid' }, h('div', { class: 'card stat' }, h('b', {}, money(sum(mine.filter((t) => t.date.startsWith(year)), (t) => t.amount))), h('span', {}, `Given in ${year}`))),
         h('div', { class: 'card' }, h('b', {}, 'Record giving'), givingForm),
         h('div', { class: 'card' }, h('b', {}, 'History'), givingHistory));
-    } else { // 'details'
-      // A stacked label/value "record card" (the reference layout the person shared) instead of
-      // the old stat-tile + kv-grid — one row per fact, a status pill where we already had one,
-      // and the photo pinned to the top-right instead of repeated from the header above.
-      const active = !['inactive', 'deceased'].includes(m.status);
-      const attendanceLabel = `${attended.length}${attended[0] ? ` · last ${fmtDate(attended[0].date)}` : ''}`;
-      const rows = [
-        ['Status', statusPill(m.status)],
-        ['Active', active ? 'Yes' : 'No'],
-        ['Phone', m.phone],
-        ['Email', m.email],
-        ['Gender', m.gender],
-        ['Birthday', m.birthday && `${fmtDate(m.birthday)} · Age ${ageFromBirthday(m.birthday)}`],
-        ['Joined', m.joined && fmtDate(m.joined)],
-        ['Hometown', m.hometown],
-        ['Marital status', m.maritalStatus],
-        ['Children', m.children],
-        ['Occupation', m.occupation],
-        ["Father's name", m.fatherName],
-        ["Mother's name", m.motherName],
-        ['Household', hName[m.householdId]],
-        ['Clock-in device ID', m.deviceUserId],
-        [user.role === 'leader' ? 'Present at your ministry meetings' : 'Times present', attendanceLabel],
-        ['Family', family.length > 0 && family.map((x) => x.name).join(', ')],
-      ].filter(([, v]) => v);
-      // Clicking the photo opens it larger in a modal (same modal() used everywhere else in the
-      // app) — the record card itself only has room for a modestly-sized photo, but the person
-      // should still be able to get a proper look at who they're looking at.
-      const openPhoto = () => modal(m.name, h('div', { class: 'photo-lightbox' }, avatar(m.name, m.photo, 260)));
-      content = h('div', { class: 'record-card' },
-        h('button', { type: 'button', class: 'record-photo', title: 'View larger', onclick: openPhoto }, avatar(m.name, m.photo, 112)),
-        h('div', { class: 'record-list' }, rows.map(([k, v]) => h('div', { class: 'record-row' },
-          h('div', { class: 'record-label' }, k), h('div', { class: 'record-value' }, v)))));
+    } else { // 'details' (Overview)
+      // Grouped like a records office would: small grey label above each value, in a grid. Only filled-in
+      // fields show, and a group with nothing in it is left out.
+      const groups = [
+        ['Personal', [
+          ['Gender', m.gender && m.gender[0].toUpperCase() + m.gender.slice(1)],
+          ['Birthday', m.birthday && `${fmtDate(m.birthday)} · Age ${ageFromBirthday(m.birthday)}`],
+          ['Marital status', m.maritalStatus],
+          ['Children', m.children],
+          ['Occupation', m.occupation],
+          ['Hometown', m.hometown]]],
+        ['Contact', [
+          ['Phone', m.phone],
+          ['Email', m.email],
+          ['Address', household?.address]]],
+        ['Family', [
+          ['Household', household?.name],
+          ["Father's name", m.fatherName],
+          ["Mother's name", m.motherName],
+          ['Same household', family.length > 0 && family.map((x) => x.name).join(', ')]]],
+        ['Church', [
+          ['Status', statusPill(m.status)],
+          ['Active', ['inactive', 'deceased'].includes(m.status) ? 'No' : 'Yes'],
+          ['Date joined', m.joined && fmtDate(m.joined)],
+          ['Ministries', ministryNames.length > 0 && h('span', {}, ministryNames.map((n) => h('span', { class: 'pill' }, n)))],
+          ['Clock-in device ID', m.deviceUserId],
+          [user.role === 'leader' ? 'Present at your ministry meetings' : 'Times present (all time)', `${attended.length}${attended[0] ? ` · last ${fmtDate(attended[0].date)}` : ''}`]]],
+      ].map(([title, rows]) => [title, rows.filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false)])
+        .filter(([, rows]) => rows.length);
+      content = h('div', { class: 'profile-groups' }, groups.map(([title, rows]) => h('section', { class: 'profile-group' },
+        h('h3', {}, title),
+        h('div', { class: 'profile-grid' }, rows.map(([k, v]) => h('div', { class: 'profile-field' },
+          h('div', { class: 'profile-label' }, k), h('div', { class: 'profile-value' }, v)))))));
     }
     detailPane.replaceChildren(header, tabsBar, content);
   };

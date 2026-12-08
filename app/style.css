@@ -324,18 +324,42 @@ td.sel-col input[type=checkbox], th.sel-col input[type=checkbox] { display:block
 .btn.people-back { display:none; } /* only relevant once .people-shell is stacked on phone, below */
 .print-table { display:none; } /* Export PDF's own printable table — see @media print below */
 
-/* ---------- "record card" (Details tab) ----------
-   A stacked label/value row list with the photo pinned to the top-right — the reference layout
-   the person shared, kept in our own teal/gold palette rather than switching to their blue. */
-.record-card { position:relative; padding-top:2px; }
-.record-photo { position:absolute; top:0; right:0; display:block; border:0; background:none; padding:0; border-radius:50%; cursor:pointer; transition:opacity .12s,transform .12s; }
-.record-photo:hover, .record-photo:focus-visible { opacity:.85; transform:scale(1.03); outline:none; }
-.record-list { display:flex; flex-direction:column; max-width:calc(100% - 132px); }
-.record-row { display:flex; flex-direction:column; gap:3px; padding:11px 2px; border-bottom:1px solid var(--line); }
-.record-row:last-child { border-bottom:none; }
-.record-label { font-size:11.5px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); }
-.record-value { font-size:14.5px; font-weight:600; color:var(--ink); }
-/* The larger photo shown in the "View larger" modal opened by clicking .record-photo. */
+/* ---------- member profile (Members -> select someone) ----------
+   A coloured header band (photo, name, identifiers, tags, counters) over tabs, then the Overview's
+   details in titled groups with a small grey label above each value. */
+.profile-hero { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px 20px;
+  margin:-18px -20px 16px; padding:22px 24px; border-radius:var(--radius) var(--radius) 0 0; color:#fff;
+  background:linear-gradient(120deg, var(--primary), color-mix(in srgb, var(--primary) 70%, #06201e)); }
+.profile-photo { display:block; border:3px solid rgba(255,255,255,.85); background:#fff; padding:0; border-radius:50%; cursor:pointer; line-height:0; transition:transform .12s; }
+.profile-photo:hover, .profile-photo:focus-visible { transform:scale(1.04); outline:none; }
+.profile-who { min-width:0; }
+.profile-who h2 { margin:0 0 3px; font-size:22px; letter-spacing:-.01em; color:#fff; line-height:1.2; }
+.profile-sub { font-size:13px; opacity:.85; margin-bottom:8px; }
+.profile-tags { display:flex; flex-wrap:wrap; gap:6px; }
+.profile-tag { font-size:11.5px; font-weight:650; text-transform:capitalize; padding:3px 10px; border-radius:99px; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.28); }
+.profile-tag.soft { text-transform:none; background:none; }
+.profile-stats { grid-column:1 / -1; display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:10px; padding-top:14px; border-top:1px solid rgba(255,255,255,.22); }
+.profile-stat { text-align:left; }
+.profile-stat b { display:block; font-size:20px; font-weight:750; line-height:1.15; }
+.profile-stat span { display:block; font-size:11px; opacity:.85; text-transform:uppercase; letter-spacing:.04em; }
+.profile-actions { grid-column:3; grid-row:1; align-self:start; }
+.profile-actions .menu > summary.btn { background:#fff; color:var(--primary); }
+.profile-groups { display:flex; flex-direction:column; gap:18px; }
+.profile-group h3 { margin:0 0 10px; font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--primary); padding-bottom:6px; border-bottom:1px solid var(--line); }
+.profile-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:14px 20px; }
+.profile-label { font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); margin-bottom:3px; }
+.profile-value { font-size:14.5px; font-weight:600; color:var(--ink); overflow-wrap:anywhere; }
+.profile-value .pill { margin-top:0; }
+.profile-att-row { display:grid; grid-template-columns:120px 1fr auto; align-items:center; gap:12px; padding:9px 2px; border-bottom:1px solid var(--line); }
+.profile-att-row:last-child { border-bottom:none; }
+.profile-att-date { font-weight:600; }
+.profile-att-svc { color:var(--mute); }
+@media (max-width:560px) {
+  .profile-hero { grid-template-columns:auto 1fr; padding:18px 16px; gap:14px; }
+  .profile-actions { grid-column:1 / -1; grid-row:1; justify-self:end; }
+  .profile-stats { grid-template-columns:repeat(2, 1fr); }
+}
+/* The larger photo shown in the "View larger" modal opened by clicking the profile photo. */
 .photo-lightbox { display:flex; justify-content:center; padding:6px 0 10px; }
 /* A ministry's logo (or the plain church icon, when it has none) — on its card and its
    own detail modal (.lg, a bit bigger there); see ministries.js's logoBadge(). */
@@ -714,6 +738,7 @@ ul.plain { list-style:none; margin:8px 0 0; padding:0; } ul.plain li { padding:7
   .people-shell:not(.showing-detail) .people-detail-pane { display:none; }
   .people-shell.showing-detail .people-list-pane { display:none; }
   .btn.people-back { display:inline-flex; }
+  .profile-hero { margin:10px 0 16px; border-radius:var(--radius); } /* sits under "Back to list", not flush with the card top */
   /* The sidebar itself is desktop-only on phone — .mobile-tabbar (further down) stands in for
      it, a fixed bar at the bottom of the screen instead of a scrolling strip of every tab. */
   nav { display:none; }
