@@ -299,6 +299,11 @@ td.sel-col input[type=checkbox], th.sel-col input[type=checkbox] { display:block
    wide table + a profile modal you open and close per person — one list on the left, whoever
    is selected shown on the right, closer to how ChurchTrac's own People screen lays it out. ---- */
 .people-shell { display:grid; grid-template-columns:minmax(260px,340px) 1fr; gap:16px; align-items:start; }
+@media (max-width:1180px) and (min-width:761px) {
+  .people-shell { grid-template-columns:minmax(230px,270px) 1fr; gap:12px; }
+  .people-row { gap:8px; padding:8px 6px; }
+  .people-row .pill { display:none; } /* status shows on the profile; the name needs the room */
+}
 .people-list-pane { display:flex; flex-direction:column; gap:10px; }
 .people-filters { display:flex; flex-direction:column; gap:6px; }
 .people-filters label { margin:0 0 -2px; }
@@ -343,12 +348,21 @@ td.sel-col input[type=checkbox], th.sel-col input[type=checkbox] { display:block
 .profile-stat b { display:block; font-size:20px; font-weight:750; line-height:1.15; }
 .profile-stat span { display:block; font-size:11px; opacity:.85; text-transform:uppercase; letter-spacing:.04em; }
 .profile-actions { grid-column:3; grid-row:1; align-self:start; }
-.profile-actions .menu > summary.btn { background:#fff; color:var(--primary); }
+.profile-actions .menu > summary.btn, .profile-actions .btn.hero-btn { background:#fff; color:var(--primary); }
+.profile-hero.in-modal { margin:-16px -18px 16px; border-radius:15px 15px 0 0; }
+/* The band already carries the name, so the window's title bar shrinks to its close button, sitting on the band. */
+.modal:has(.profile-hero.in-modal) { position:relative; }
+.modal:has(.profile-hero.in-modal) .modal-head { position:absolute; top:0; right:0; z-index:2; border:0; background:none; padding:10px 12px; }
+.modal:has(.profile-hero.in-modal) .modal-head b { display:none; }
+.profile-hero.in-modal .profile-actions { margin-right:40px; }
+.ministry-hero-logo { width:84px; height:84px; display:flex; align-items:center; justify-content:center; color:var(--primary); cursor:default; overflow:hidden; }
+.ministry-hero-logo img { width:100%; height:100%; object-fit:contain; padding:10px; }
+.ministry-hero-logo:hover { transform:none; }
 .profile-groups { display:flex; flex-direction:column; gap:18px; }
 .profile-group h3 { margin:0 0 10px; font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--primary); padding-bottom:6px; border-bottom:1px solid var(--line); }
 .profile-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:14px 20px; }
 .profile-label { font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); margin-bottom:3px; }
-.profile-value { font-size:14.5px; font-weight:600; color:var(--ink); overflow-wrap:anywhere; }
+.profile-value { font-size:14.5px; font-weight:600; color:var(--ink); overflow-wrap:break-word; min-width:0; }
 .profile-value .pill { margin-top:0; }
 .profile-att-row { display:grid; grid-template-columns:120px 1fr auto; align-items:center; gap:12px; padding:9px 2px; border-bottom:1px solid var(--line); }
 .profile-att-row:last-child { border-bottom:none; }

@@ -350,7 +350,8 @@ export async function membersView(ctx) {
           ['Hometown', m.hometown]]],
         ['Contact', [
           ['Phone', m.phone],
-          ['Email', m.email],
+          // A line break is allowed just before the @, so a long address wraps as name / @domain, not mid-word.
+          ['Email', m.email && (m.email.includes('@') ? h('span', {}, m.email.slice(0, m.email.indexOf('@')), h('wbr'), m.email.slice(m.email.indexOf('@'))) : m.email)],
           ['Address', household?.address]]],
         ['Family', [
           ['Household', household?.name],

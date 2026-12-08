@@ -249,9 +249,28 @@ export async function ministriesView({ repo, user, ministries, members, rerender
     if (canFinance) { drawStats(); drawFinanceList(); }
 
     const meets = meetLabel(m);
+    // Same coloured header band as a member's profile: logo, name, leader and meeting days, then a
+    // few counters for this month, so every "detail" screen in the app opens the same way.
+    const monthRecs = myRecs().filter((r) => r.date.startsWith(month));
+    const lastMet = myRecs()[0];
+    const heroStats = [
+      [String(ppl.length), ppl.length === 1 ? 'Member' : 'Members'],
+      [String(monthRecs.length), monthRecs.length === 1 ? 'Meeting this month' : 'Meetings this month'],
+      [monthRecs.length ? String(Math.round(sum(monthRecs, attendanceCount) / monthRecs.length)) : '—', 'Average attendance'],
+    ]; // money stays in the Finance part below, which updates as entries are recorded
+    const hero = h('div', { class: 'profile-hero in-modal' },
+      h('div', { class: 'profile-photo ministry-hero-logo' }, m.logo ? h('img', { src: m.logo, alt: '' }) : icon('church', { size: 34 })),
+      h('div', { class: 'profile-who' },
+        h('h2', {}, m.name),
+        (m.leader || meets) && h('div', { class: 'profile-sub' }, [m.leader && `Leader: ${m.leader}`, meets && `Meets ${meets}`].filter(Boolean).join(' · ')),
+        h('div', { class: 'profile-tags' },
+          lastMet ? h('span', { class: 'profile-tag soft' }, `Last met ${fmtDate(lastMet.date)}`) : h('span', { class: 'profile-tag soft' }, 'No meetings recorded yet'),
+          !meetDaysOf(m).length && h('span', { class: 'profile-tag' }, 'No meeting day set'))),
+      h('div', { class: 'profile-stats' }, heroStats.map(([v, label]) => h('div', { class: 'profile-stat' }, h('b', {}, v), h('span', {}, label)))),
+      isAdmin && h('div', { class: 'profile-actions' }, h('button', { class: 'btn hero-btn', onclick: () => { dlg.close(); editForm(m); } }, icon('edit', { size: 14 }), 'Edit')));
     const dlg = modal(m.name, h('div', {},
-      m.logo && h('p', {}, logoBadge(m, 'lg')),
-      h('p', { class: 'hint' }, [m.leader && `Leader: ${m.leader}`, meets && `Meets: ${meets}`].filter(Boolean).join(' · ')), m.description && h('p', {}, m.description),
+      hero,
+      m.description && h('p', {}, m.description),
       h('div', { class: 'bar' }, h('h4', {}, 'Attendance'), h('button', { class: 'btn ghost sm', onclick: () => ministryTakeForm() }, icon('attendance', { size: 13 }), 'Take attendance')),
       attendanceList,
       canFinance && statTiles,
@@ -260,8 +279,7 @@ export async function ministriesView({ repo, user, ministries, members, rerender
       canPost && h('form', { class: 'inline', onsubmit: async (e) => { e.preventDefault(); const t = e.target.elements.t.value.trim(); if (!t) return;
         const rec = { ministryId: m.id, text: t, date: today(), at: Date.now(), author: user.name }; rec.id = await repo.save('ministryUpdates', rec); mine.unshift(rec); e.target.reset(); drawFeed(); } },
         h('input', { name: 't', placeholder: 'Post an update for this ministry…' }), h('button', { class: 'btn' }, 'Post')),
-      feed, rosterHeading, rosterList, addRow,
-      isAdmin && h('p', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: () => { dlg.close(); editForm(m); } }, 'Edit ministry'))), { wide: true });
+      feed, rosterHeading, rosterList, addRow), { wide: true });
   };
 
   // Sub-buttons on each ministry's own card: once a ministry exists, its attendance and finance
