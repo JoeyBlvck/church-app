@@ -130,23 +130,32 @@ const isEditingPage = () => {
 async function sync({ quiet = true } = {}) {
   // The desktop edition's server is on this same PC, so "no internet" never means it can't sync.
   if (syncing || (!isLocalEdition && !navigator.onLine) || !(await repo.user())) return;
+  const errorBefore = lastError;
   syncing = true; lastError = '';
   if (!quiet) progress.start(); // only an explicit "Sync now" -- the automatic once-a-minute sync stays invisible
   // Skip re-rendering (but let the sync itself still run and still reach the server) while the
   // person has a form field focused in the page — see isEditingPage() above for why. Only for
   // the *quiet*, automatic path: an explicit "Sync now" click always shows its own result.
-  const maybeRender = () => { if (!quiet || !isEditingPage()) render(); };
-  maybeRender();
+  // The automatic once-a-minute sync used to redraw the whole screen twice (before and after),
+  // replaying the fade-in each time, which showed as the screen "flashing". Now a quiet sync redraws
+  // only when something actually changed (new records arrived, or the error state changed), and
+  // without the fade. An explicit "Sync now" still redraws before and after, so its spinner shows.
+  let changed = !quiet;
+  const maybeRender = () => { if (!quiet) render(); else if (changed && !isEditingPage()) render({ background: true }); };
+  if (!quiet) render();
   try {
     const r = await repo.sync();
+    if (r.pulled || r.pushed || r.rejected || r.conflicted) changed = true;
     if (r.rejected) toast(`${r.rejected} change${r.rejected > 1 ? 's were' : ' was'} not accepted — you may not have permission. Use Settings → Re-download data to refresh.`, 'err');
     if (r.conflicted) toast(`${r.conflicted} change${r.conflicted > 1 ? 's were' : ' was'} overtaken by an edit from another device — the newer version was kept.`, 'err');
   } catch (e) {
-    if (e.status === 401) { toast('Session expired — please sign in again.', 'err'); await repo.logout(); setTab(null); }
+    if (e.status === 401) { toast('Session expired — please sign in again.', 'err'); await repo.logout(); setTab(null); changed = true; }
     else if (!quiet) toast('Could not reach the server. Your changes are safe on this device.', 'err');
     lastError = e.status === 401 ? '' : 'Server unreachable';
   }
-  syncing = false; maybeRender();
+  syncing = false;
+  if (lastError !== errorBefore) changed = true;
+  maybeRender();
   if (!quiet) progress.done();
 }
 
@@ -304,7 +313,11 @@ function notificationBell(items, go, rerender) {
       ...rows));
 }
 
-async function render() {
+// background: a redraw nobody asked for (the automatic sync bringing in new records) -- drawn in place
+// with no fade-in, so the screen doesn't visibly blink.
+let quietRedraw = false;
+async function render({ background = false } = {}) {
+  quietRedraw = background;
   const nav = navPending; navPending = false;
   if (nav) progress.start();
   try { return await renderScreen(); } finally { if (nav) progress.done(); }
@@ -434,7 +447,7 @@ async function renderScreen() {
         h('h1', {}, 'The Church', h('span', {}, 'Flow'), h('small', {}, churchSettings.motto || 'Church management'))),
       h('div', { class: 'navlinks' }, navItems),
       h('button', { class: 'signout', onclick: signOut }, h('span', { class: 'ico' }, icon('signout')), h('span', {}, 'Sign out'))),
-    h('main', {}, h('div', { class: 'bar top' }, topBar), h('div', { class: 'view-enter' }, view)),
+    h('main', {}, h('div', { class: 'bar top' }, topBar), h('div', { class: quietRedraw ? '' : 'view-enter' }, view)),
     mobileTabbar,
     isLocalEdition && await desktopStatusBar(user, pending)));
 }
