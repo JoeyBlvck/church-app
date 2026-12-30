@@ -6,6 +6,7 @@ import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, 
 import { icon } from './icons.js';
 import { openRestore } from './restore.js';
 import { getTheme, setTheme } from './theme.js';
+import { applyBrand } from './brand.js';
 
 console.log(`The ChurchFlow build: v${APP_VERSION}`); // sanity check: confirms which build the browser actually loaded
 
@@ -352,6 +353,7 @@ async function renderScreen() {
     wantsFinanceNotif ? repo.list('transactions') : [],
   ]);
   const churchSettings = settingsList.find((s) => s.id === 'church') ?? {};
+  applyBrand(churchSettings.brandColor); // the church's chosen colours (Settings -> Church -> Colour theme)
   const notifItems = buildNotifications({ user, members, attendance: attendanceForNotif, programmes, pledges: pledgesForNotif, tx: txForNotif });
   // go(tab, ministryId) both switches screens and — for the 'attendance'/'finance' sub-buttons
   // on a ministry's card/detail view — carries which ministry that screen should open already

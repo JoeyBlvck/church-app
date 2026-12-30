@@ -31,6 +31,41 @@
   --hero-gradient: linear-gradient(135deg, #0d2b27 0%, #155249 38%, #0C756F 72%, #17a696 100%);
   --hero-glow: var(--accent); --hero-text: #EFEADB;
 }
+/* Church colour themes (Settings -> Church -> Colour theme; app/js/brand.js). Teal is the :root default
+   above. Each theme is a whole matching set, not just one colour: main colour, its dark shade (sidebar,
+   banner), a second colour for the main buttons and highlights, the page background and border tints,
+   four chart/tile colours that sit well together, and its own dark-mode surfaces. Only the meaning
+   colours (red for problems, green for success, orange for warnings) stay the same everywhere. */
+:root[data-brand="purple"] { --primary:#6D28D9; --primary-hover:#5b21b6; --navy:#1e0b3d; --navy-hover:#3b1a78;
+  --accent:#F6C453; --accent-hover:#e9ac2b; --accent-ink:#3b2604; --hero-text:#F3ECFF;
+  --bg-base:#f7f5fc; --line:#e6e0f3; --pill:#efe7fd;
+  --tone-blue:#2563EB; --tone-teal:#6D28D9; --tone-purple:#C026D3; --tone-orange:#D97706;
+  --hero-gradient:linear-gradient(135deg, #1e0b3d 0%, #3b1a78 38%, #6D28D9 72%, #8b5cf6 100%); }
+:root[data-brand="purple"][data-theme="dark"] { --bg-base:#150f24; --panel:#1f1734; --line:#3a2e57; --pill:#2b1d4d; }
+:root[data-brand="blue"] { --primary:#1D4ED8; --primary-hover:#1a3fae; --navy:#0b1f4d; --navy-hover:#163a8a;
+  --accent:#FF8A5B; --accent-hover:#f56d39; --accent-ink:#3d1305; --hero-text:#EAF1FF;
+  --bg-base:#f4f7fd; --line:#dfe7f5; --pill:#e3ebfd;
+  --tone-blue:#1D4ED8; --tone-teal:#0891B2; --tone-purple:#7C3AED; --tone-orange:#F97316;
+  --hero-gradient:linear-gradient(135deg, #0b1f4d 0%, #163a8a 38%, #1D4ED8 72%, #3b82f6 100%); }
+:root[data-brand="blue"][data-theme="dark"] { --bg-base:#0c1630; --panel:#14213f; --line:#2c3d63; --pill:#1b2c52; }
+:root[data-brand="navy"] { --primary:#1E3A8A; --primary-hover:#172e6e; --navy:#0a1530; --navy-hover:#13255a;
+  --accent:#E8B949; --accent-hover:#d4a12d; --accent-ink:#2d2105; --hero-text:#F1EAD5;
+  --bg-base:#f5f6fa; --line:#e1e5ee; --pill:#e4e9f5;
+  --tone-blue:#1E3A8A; --tone-teal:#0F766E; --tone-purple:#6D28D9; --tone-orange:#B45309;
+  --hero-gradient:linear-gradient(135deg, #0a1530 0%, #13255a 38%, #1E3A8A 72%, #2f5fd0 100%); }
+:root[data-brand="navy"][data-theme="dark"] { --bg-base:#0b1222; --panel:#131d33; --line:#2a3654; --pill:#1a2747; }
+:root[data-brand="wine"] { --primary:#9F1239; --primary-hover:#881337; --navy:#3b0714; --navy-hover:#6b0f2a;
+  --accent:#F3D29B; --accent-hover:#e8bb73; --accent-ink:#44101f; --hero-text:#FBEAEE;
+  --bg-base:#fbf6f7; --line:#f0e2e5; --pill:#fde8ee;
+  --tone-blue:#9F1239; --tone-teal:#BE185D; --tone-purple:#7C3AED; --tone-orange:#C2410C;
+  --hero-gradient:linear-gradient(135deg, #3b0714 0%, #6b0f2a 38%, #9F1239 72%, #e11d48 100%); }
+:root[data-brand="wine"][data-theme="dark"] { --bg-base:#1d0e13; --panel:#2a151c; --line:#4a2a33; --pill:#3a1622; }
+:root[data-brand="brown"] { --primary:#8B5E34; --primary-hover:#734b27; --navy:#2b1a0e; --navy-hover:#5a3a1f;
+  --accent:#EBC98E; --accent-hover:#ddb06a; --accent-ink:#3a2410; --hero-text:#F6EBDD;
+  --bg-base:#faf7f2; --line:#ece3d6; --pill:#f5ebe0;
+  --tone-blue:#8B5E34; --tone-teal:#6B7F3A; --tone-purple:#9A3412; --tone-orange:#B7791F;
+  --hero-gradient:linear-gradient(135deg, #2b1a0e 0%, #5a3a1f 38%, #8B5E34 72%, #b98149 100%); }
+:root[data-brand="brown"][data-theme="dark"] { --bg-base:#17110b; --panel:#221a12; --line:#40321f; --pill:#3a2a1c; }
 /* Dark palette — applied only when :root carries data-theme="dark" (set by app/js/theme.js,
    flipped from Settings > Appearance), never automatically from the device's own light/dark
    setting. This used to be a `@media (prefers-color-scheme: dark)` block, which meant the whole
@@ -862,7 +897,7 @@ ul.plain { list-style:none; margin:8px 0 0; padding:0; } ul.plain li { padding:7
 
 /* Top progress bar (progress in ui.js): a thin strip across the very top of the screen. */
 .top-progress { position:fixed; top:0; left:0; height:3px; width:0; z-index:100000; pointer-events:none;
-  background:linear-gradient(90deg, var(--primary), var(--accent)); box-shadow:0 0 8px rgba(12,117,111,.5);
+  background:linear-gradient(90deg, var(--primary), var(--accent)); box-shadow:0 0 8px color-mix(in srgb, var(--primary) 50%, transparent);
   opacity:0; transition:width .25s ease-out, opacity .25s ease; }
 @media (prefers-reduced-motion: reduce) { .top-progress { transition:opacity .25s ease; } }
 
@@ -1044,3 +1079,14 @@ button.acct-row:hover { background:var(--bg-base); }
 .acct-chev { color:var(--mute); font-size:20px; line-height:1; }
 .acct-foot { padding:12px 20px; }
 @media (max-width:1000px) { .acct-cols { grid-template-columns:1fr; } }
+
+/* Settings -> Church -> Colour theme */
+.brand-picker { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; margin-top:8px; }
+.brand-swatch { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1.5px solid var(--line); border-radius:12px; background:var(--panel);
+  font:inherit; font-size:13.5px; font-weight:600; color:var(--ink); cursor:pointer; text-align:left; }
+.brand-swatch:hover { border-color:var(--mute); }
+.brand-swatch.on { border-color:var(--primary); box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); }
+.brand-dots { display:flex; flex-shrink:0; }
+.brand-dots i { width:22px; height:22px; border-radius:50%; border:2px solid var(--panel); margin-left:-7px; }
+.brand-dots i:first-child { margin-left:0; }
+.brand-swatch:disabled { cursor:default; opacity:.85; }

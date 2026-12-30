@@ -14,7 +14,7 @@
      every load. Deliberately a plain inline script, not the app/js/theme.js module: a <script
      type=module> is deferred until after parsing, which is exactly the flash this exists to
      avoid — see app/js/theme.js for the rest of the theme logic (the toggle itself, its default). -->
-<script>try{if(localStorage.getItem('theme')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+<script>try{if(localStorage.getItem('theme')==='dark')document.documentElement.dataset.theme='dark';var b=localStorage.getItem('brand');if(b)document.documentElement.dataset.brand=b;}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <!-- Inter, per the type spec the user shared. The app is local-first/offline-capable, so this is
      a progressive enhancement, not a dependency: font-display:swap shows the system-font fallback

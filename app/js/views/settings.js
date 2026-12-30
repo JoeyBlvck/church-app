@@ -6,6 +6,7 @@ import { getTheme, setTheme } from '../theme.js';
 import { APP_VERSION, isLocalEdition } from '../config.js';
 import { openRestore } from '../restore.js';
 import { DAY_NAMES } from '../importers.js';
+import { BRANDS, DEFAULT_BRAND, applyBrand } from '../brand.js';
 
 // The 16 regions of Ghana (2019 boundaries) — a convenience picker, since this app is built
 // for Ghanaian churches; District and Location stay free text since there are far too many
@@ -90,6 +91,20 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
   // scanned; the app decides lateness from these start times plus one grace period, for clock-in check-ins
   // only (taking attendance by hand is still marked P / L / E by the person doing it). A blank day means
   // no lateness is worked out for that day -- everyone who scanned is simply present.
+  // ---- Colour theme: the church's own colours, shared by every computer and login of this church.
+  // Owner/admin choose; everyone else sees which one is in use. Applied the moment it is picked.
+  const currentBrand = cs.brandColor ?? DEFAULT_BRAND;
+  const brandCard = h('div', { class: 'card', id: 'brand-card' }, h('b', {}, 'Colour theme'),
+    h('p', { class: 'hint' }, canManageChurch
+      ? 'Choose the colours for your church. Everyone who signs in to this church sees the same colours, in both light and dark mode.'
+      : 'The colours your church uses. The church owner or an admin can change them.'),
+    h('div', { class: 'brand-picker' }, BRANDS.map((b) => h('button', { type: 'button', class: `brand-swatch ${b.id === currentBrand ? 'on' : ''}`, disabled: !canManageChurch, 'aria-pressed': String(b.id === currentBrand),
+      onclick: async () => {
+        if (b.id === (cs.brandColor ?? DEFAULT_BRAND)) return;
+        try { await repo.save('settings', { ...cs, id: 'church', brandColor: b.id }); applyBrand(b.id); toast(`Colours changed to ${b.name}`); rerender(); }
+        catch (ex) { toast(ex.message, 'err'); }
+      } }, h('span', { class: 'brand-dots' }, b.swatch.map((c) => h('i', { style: `background:${c}` }))), b.name))));
+
   const serviceTimesForm = canManageChurch && h('form', { onsubmit: async (e) => { e.preventDefault();
     const times = {};
     for (const d of DAY_NAMES) { const v = serviceTimesForm.elements[`st_${d}`].value; if (v) times[d.toLowerCase()] = v; }
@@ -426,6 +441,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
     ]],
     ['church', 'Church', [
     churchCard,
+    brandCard,
     canManageChurch && h('div', { class: 'card' }, h('b', {}, 'Service times & lateness'), serviceTimesForm),
     clockinCard,
     // Texts, online giving, WhatsApp, the phone check-in link and the clock-in device all need internet or a
