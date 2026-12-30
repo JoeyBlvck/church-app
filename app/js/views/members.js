@@ -534,7 +534,7 @@ export async function membersView(ctx) {
       canWrite && { label: 'Upload member spreadsheet', icon: 'upload', onclick: () => fileInput.click() },
       canWrite && { label: 'Download blank template', icon: 'download', onclick: downloadTemplate },
     ], { cls: 'ghost' }), fileInput,
-    canWrite && h('button', { class: 'btn', onclick: () => openForm() }, icon('plus', { size: 15 }), 'Add member'))),
+    canWrite && h('button', { class: 'btn', 'data-quick': 'add-member', onclick: () => openForm() }, icon('plus', { size: 15 }), 'Add member'))),
     directoryHeader, printTable, shell);
 
   const restoreSelected = selectedMemberId && list.find((m) => m.id === selectedMemberId);

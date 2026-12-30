@@ -113,7 +113,7 @@ export async function announcementsView({ repo, user, ministries, rerender }) {
     }
   } },
     h('div', { class: 'row' }, field('Audience', h('select', { name: 'ministryId' }, h('option', { value: '' }, 'Whole church'), opts(sortedMinistries.map((m) => [m.id, m.name])))),
-      field('Announcement', h('textarea', { name: 'text', rows: 3, required: true, placeholder: 'Sunday service starts at 8am. Harvest planning meeting after church…' }))),
+      field('Announcement', h('textarea', { name: 'text', 'data-quick': 'post-notice', rows: 3, required: true, placeholder: 'Sunday service starts at 8am. Harvest planning meeting after church…' }))),
     // The offline edition has no internet, so no texting or WhatsApp -- and no "set it up" hints for them.
     isLocalEdition ? null : smsConfig.configured
       ? h('div', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'sms', onchange: (e) => { smsTargets.hidden = !e.target.checked; } }), ' Also send as SMS to members’ phones (via Arkesel)'), smsTargets)

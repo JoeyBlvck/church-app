@@ -3,7 +3,7 @@ import { h, byName, sum, money, today, fmtDate, monthKey, barChart, ringStat, re
 import { icon } from '../icons.js';
 import { STATUSES } from './members.js';
 
-export async function dashboardView({ repo, user, ministries, members, go }) {
+export async function dashboardView({ repo, user, ministries, members, go, quick, tabs = [] }) {
   const role = user.role;
   const wantsFinance = ['owner', 'admin', 'treasurer'].includes(role);
   const wantsPeople = role !== 'treasurer';
@@ -100,6 +100,19 @@ export async function dashboardView({ repo, user, ministries, members, go }) {
           h('div', { class: 'dash-hero-name' }, churchName || 'Your church'),
           h('div', { class: 'dash-hero-tagline' }, `${greeting}, ${firstName} 👋${cs.motto ? ` · ${cs.motto}` : ''}`))),
       h('div', { class: 'dash-hero-stats' }, heroStats.map((s) => h('div', { class: 'dash-hero-stat' }, h('b', {}, s.v), h('span', {}, s.l))))),
+    // Quick actions: the jobs staff do most, one click from Home. Only the ones this login's screens
+    // allow (a treasurer sees Record giving, a secretary no money button, and so on).
+    (() => {
+      const acts = [
+        ['attendance', 'take-attendance', 'attendance', 'Take attendance', 'Mark who came today'],
+        ['finance', 'record-giving', 'finance', 'Record giving', 'Tithes, offerings, expenses'],
+        ['members', 'add-member', 'members', 'Add member', 'New member or visitor'],
+        ['announcements', 'post-notice', 'notices', 'Post notice', 'For staff and leaders'],
+      ].filter(([t]) => tabs.includes(t));
+      return acts.length > 0 && quick && h('div', { class: 'quick-actions' }, acts.map(([t, key, ic, label, sub]) =>
+        h('button', { type: 'button', class: 'quick-action', onclick: () => quick(t, key) },
+          h('span', { class: 'qa-ico' }, icon(ic, { size: 20 })), h('span', { class: 'qa-text' }, h('b', {}, label), h('span', {}, sub)))));
+    })(),
     // A month/day date chip (see .date-chip in style.css) reads at a glance, like a paper
     // calendar page, in place of the plain calendar icon every other feed-list uses — the
     // weekday name fills the spot the date used to occupy, so nothing shown before is lost.

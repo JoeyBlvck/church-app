@@ -258,7 +258,7 @@ export async function attendanceView({ repo, user, ministries, members, rerender
   };
   drawTable();
 
-  return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Attendance'), h('button', { class: 'btn', onclick: () => takeForm() }, icon('plus', { size: 15 }), 'Take attendance')),
+  return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Attendance'), h('button', { class: 'btn', 'data-quick': 'take-attendance', onclick: () => takeForm() }, icon('plus', { size: 15 }), 'Take attendance')),
     uploadCard,
     trend.length > 1 && h('div', { class: 'card noprint' }, h('b', {}, 'Recent church-wide attendance'), barChart(trend)),
     tableCard);

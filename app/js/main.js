@@ -358,6 +358,10 @@ async function renderScreen() {
   // filtered to, the same way a dashboard tile just switches tabs with go(tab) alone.
   const ctx = { repo, user, ministries, members, households, rerender: render, sync: () => sync({ quiet: false }),
     go: (t, ministryId) => { if (ministryId !== undefined) pendingMinistryId = ministryId; setTab(t); render(); },
+    // Home's quick actions: open a screen and start its main job straight away (the element marked
+    // data-quick="<key>" on that screen: a button is pressed, a text box gets the cursor).
+    quick: (t, key) => { setTab(t); render().then(() => { const el = document.querySelector(`[data-quick="${key}"]`); if (!el) return; if (el.matches('textarea, input')) el.focus(); else el.click(); }); },
+    tabs,
     initialQuery: tab === 'members' ? pendingMemberQuery : '', initialMinistryId: (tab === 'attendance' || tab === 'finance') ? pendingMinistryId : '' };
   pendingMemberQuery = ''; pendingMinistryId = '';
   let view;

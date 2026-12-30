@@ -1,12 +1,14 @@
 // Annual programme calendar: a short list of church-wide events (Harvest, Watch Night,
 // Annual Convention…), each optionally repeating every year on the same date. The
 // dashboard shows whichever of these fall within the next two weeks, with a countdown.
-import { h, field, val, opts, byName, modal, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader } from '../ui.js';
+import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader } from '../ui.js';
 import { icon } from '../icons.js';
 
 const REG_STATUSES = ['registered', 'attended', 'cancelled'];
 const REG_LABEL = { registered: 'Registered', attended: 'Attended', cancelled: 'Cancelled' };
-const REG_PILL_CLASS = { attended: 'good', cancelled: 'bad' };
+// Which list and which programme are open, kept while the app runs (see the split view below).
+let progTab = 'upcoming', selectedProgrammeId = null;
+const regView = { id: null, q: '', status: '' };
 
 export async function programmesView({ repo, user, members, rerender }) {
   const canManage = ['owner', 'admin', 'secretary'].includes(user.role);
@@ -31,37 +33,16 @@ export async function programmesView({ repo, user, members, rerender }) {
     return { name: m?.name ?? '(removed member)', phone: m?.phone };
   };
 
-  // ---- Registrations: who's signed up for one specific programme, with a per-person status
-  // (Registered/Attended/Cancelled) — ChurchTrac's "Registrations" screen, adapted onto our own
-  // Programmes. Lives in its own xwide modal rather than a new tab: it's always scoped to one
-  // programme, and everything else about programmes is already modal-based.
-  const openRegistrations = (p) => {
-    let q = '', statusFilter = '';
-    const listBox = h('div', {});
-    const statTiles = h('div', { class: 'grid' });
-    const sel = bulkBar([
-      { label: 'Mark attended', run: (ids) => bulkSetStatus(ids, 'attended') },
-      { label: 'Cancel', run: (ids) => bulkSetStatus(ids, 'cancelled') },
-      { label: 'Remove', danger: true, run: bulkRemove },
-    ]);
+  // ---- split view (list on the left, the chosen programme on the right): Upcoming / Previous
+  // switch, search and a registrant count per programme, then the chosen one's registrants with
+  // Registered / Attended / Cancelled tags. Which programme and which list are open is remembered
+  // while the app runs, so saving something doesn't jump back to the top.
+  const detailPane = h('div', { class: 'card prog-detail' });
+  const listBox = h('ul', { class: 'prog-list' });
+  let listQ = '';
+  const refreshRegs = async () => { regs.length = 0; regs.push(...(await repo.list('registrations'))); drawList(); const p = withOcc.find((x) => x.id === selectedProgrammeId); if (p) renderDetail(p); };
 
-    const refresh = async () => {
-      regs.length = 0; regs.push(...(await repo.list('registrations')));
-      draw();
-      rerender(); // keeps the programme row's own registration count current behind the modal
-    };
-
-    async function bulkSetStatus(ids, status) {
-      for (const id of ids) { const r = regs.find((x) => x.id === id); if (r) await repo.save('registrations', { ...r, status }); }
-      toast(`${ids.length} marked ${REG_LABEL[status].toLowerCase()}`); await refresh();
-    }
-    async function bulkRemove(ids) {
-      if (!(await confirmDialog(`Remove ${ids.length} registration${ids.length === 1 ? '' : 's'}? This can't be undone.`, 'Remove'))) return;
-      for (const id of ids) await repo.remove('registrations', id);
-      toast(`${ids.length} registration${ids.length === 1 ? '' : 's'} removed`); await refresh();
-    }
-
-    const addRegistrant = () => {
+  const addRegistrant = (p) => {
       const alreadyIn = new Set(regsFor(p.id).filter((r) => r.status !== 'cancelled').map((r) => r.memberId).filter(Boolean));
       const pickable = members.filter((m) => !alreadyIn.has(m.id)).sort(byName);
       const mode = h('select', { name: 'mode' }, h('option', { value: 'member' }, 'An existing member'), h('option', { value: 'guest' }, 'A guest (not yet a member)'));
@@ -84,58 +65,128 @@ export async function programmesView({ repo, user, members, rerender }) {
           if (cancelled) await repo.save('registrations', { ...cancelled, status: 'registered', at: Date.now() });
           else await repo.save('registrations', { programmeId: p.id, memberId, status: 'registered', at: Date.now() });
         }
-        dlg.close(); toast('Registered'); await refresh();
+        dlg.close(); toast('Registered'); await refreshRegs();
       } },
         field('Register', mode), memberField, guestFields,
         h('p', { class: 'actions' }, h('button', { class: 'btn' }, icon('plus', { size: 14 }), 'Add')));
       const dlg = modal('Add registrant', f);
-    };
+  };
 
+  const renderDetail = (p) => {
+    // The registrant search and status filter survive a status change on the same programme.
+    if (regView.id !== p.id) Object.assign(regView, { id: p.id, q: '', status: '' });
+    let q = regView.q, statusFilter = regView.status;
+    const regList = h('div', {});
+    const counts = h('div', { class: 'prog-counts' });
+    const sel = canManage ? bulkBar([
+      { label: 'Mark attended', run: (ids) => bulkSetStatus(ids, 'attended') },
+      { label: 'Cancel', run: (ids) => bulkSetStatus(ids, 'cancelled') },
+      { label: 'Remove', danger: true, run: bulkRemove },
+    ]) : null;
+    async function bulkSetStatus(ids, status) {
+      for (const id of ids) { const r = regs.find((x) => x.id === id); if (r) await repo.save('registrations', { ...r, status }); }
+      toast(`${ids.length} marked ${REG_LABEL[status].toLowerCase()}`); await refreshRegs();
+    }
+    async function bulkRemove(ids) {
+      if (!(await confirmDialog(`Remove ${ids.length} registration${ids.length === 1 ? '' : 's'}? This can't be undone.`, 'Remove'))) return;
+      for (const id of ids) await repo.remove('registrations', id);
+      toast(`${ids.length} registration${ids.length === 1 ? '' : 's'} removed`); await refreshRegs();
+    }
+    const exportRegs = () => download(`${p.name.replace(/[^\w-]+/g, '-').toLowerCase()}-registrations.csv`, toCsv([['name', 'phone', 'status'],
+      ...regsFor(p.id).map((r) => { const d = regDisplay(r); return [d.name, d.phone ?? '', REG_LABEL[r.status]]; })]), 'text/csv');
+    const actions = menu('Actions', [
+      canManage && { label: 'Add registrant', icon: 'plus', onclick: () => addRegistrant(p) },
+      canManage && { label: 'Edit programme', icon: 'edit', onclick: () => editForm(p) },
+      { label: 'Export registrants (spreadsheet)', icon: 'download', onclick: exportRegs },
+      canManage && { label: 'Delete programme', icon: 'trash', danger: true, onclick: async () => {
+        if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await repo.remove('programmes', p.id); selectedProgrammeId = null; rerender(); } } },
+    ]);
+    const rowsBox = h('div', {});
+    regList.replaceChildren(...[
+      h('div', { class: 'filters' },
+        h('input', { type: 'search', placeholder: 'Find a registrant…', value: q, oninput: (e) => { q = e.target.value; regView.q = q; draw(); } }),
+        h('select', { onchange: (e) => { statusFilter = e.target.value; regView.status = statusFilter; draw(); } },
+          h('option', { value: '' }, 'All statuses'), opts(REG_STATUSES.map((s) => [s, REG_LABEL[s]]), statusFilter))),
+      sel?.bar, rowsBox,
+      canManage && h('p', { class: 'actions' }, h('button', { class: 'btn ghost sm', onclick: () => addRegistrant(p) }, icon('plus', { size: 14 }), 'Add registrant'))].filter(Boolean)); // replaceChildren would print false/null as text
     const draw = () => {
-      const counts = regCounts(p.id);
-      statTiles.replaceChildren(
-        h('div', { class: 'card stat' }, h('b', {}, counts.total), h('span', {}, 'Total registered')),
-        h('div', { class: 'card stat' }, h('b', {}, counts.registered), h('span', {}, 'Registered')),
-        h('div', { class: 'card stat' }, h('b', {}, counts.attended), h('span', {}, 'Attended')),
-        h('div', { class: 'card stat' }, h('b', {}, counts.cancelled), h('span', {}, 'Cancelled')));
+      const c = regCounts(p.id);
+      counts.replaceChildren(...[['total', 'Signed up'], ['registered', 'Registered'], ['attended', 'Attended'], ['cancelled', 'Cancelled']]
+        .map(([k, label]) => h('div', { class: `prog-count ${k}` }, h('b', {}, c[k]), h('span', {}, label))));
       const rows = regsFor(p.id).map((r) => ({ r, ...regDisplay(r) }))
         .filter((x) => !statusFilter || x.r.status === statusFilter)
         .filter((x) => !q || x.name?.toLowerCase().includes(q.toLowerCase()))
         .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
-      listBox.replaceChildren(
-        h('div', { class: 'filters' },
-          h('input', { type: 'search', placeholder: 'Find a registrant…', value: q, oninput: (e) => { q = e.target.value; draw(); } }),
-          h('select', { onchange: (e) => { statusFilter = e.target.value; draw(); } },
-            h('option', { value: '' }, 'All statuses'), opts(REG_STATUSES.map((s) => [s, REG_LABEL[s]]), statusFilter))),
-        sel.bar,
-        rows.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', { class: 'sel-col' }, sel.headBox()), ['Name', 'Phone', 'Status', ''].map((t) => h('th', {}, t)))),
-          h('tbody', {}, rows.map(({ r, name, phone }) => h('tr', {},
-            h('td', { class: 'sel-col' }, sel.box(r.id)),
-            h('td', {}, name), h('td', {}, phone ? h('a', { href: `tel:${phone}` }, phone) : h('span', { class: 'hint' }, '—')),
-            h('td', {}, h('span', { class: `pill ${REG_PILL_CLASS[r.status] ?? ''}` }, REG_LABEL[r.status])),
-            h('td', { class: 'actions reg-row-actions' },
-              h('select', { 'aria-label': `Status for ${name}`, onchange: async (e) => { await repo.save('registrations', { ...r, status: e.target.value }); await refresh(); } },
-                opts(REG_STATUSES.map((s) => [s, REG_LABEL[s]]), r.status)),
-              h('button', { type: 'button', class: 'icon-btn', title: 'Remove', onclick: async () => {
-                if (await confirmDialog(`Remove ${name} from this programme's registration list?`, 'Remove')) { await repo.remove('registrations', r.id); toast('Removed'); await refresh(); }
-              } }, icon('trash', { size: 14 })))))))
+      // Only the rows are redrawn, so the search box keeps the cursor while typing.
+      rowsBox.replaceChildren(
+        rows.length ? h('div', { class: 'reg-table' },
+          h('div', { class: 'reg-head' }, sel && h('span', { class: 'sel-col' }, sel.headBox()), h('span', {}, 'Registrants'), h('span', {}, '')),
+          ...rows.map(({ r, name, phone }) => h('div', { class: 'reg-row' },
+            sel && h('span', { class: 'sel-col' }, sel.box(r.id)),
+            h('div', { class: 'reg-who' }, h('b', {}, name), phone ? h('a', { class: 'hint', href: `tel:${phone}` }, phone) : null),
+            h('div', { class: 'reg-status' },
+              canManage
+                ? h('select', { class: `reg-pill ${r.status}`, 'aria-label': `Status for ${name}`, onchange: async (e) => { await repo.save('registrations', { ...r, status: e.target.value }); await refreshRegs(); } },
+                    opts(REG_STATUSES.map((s) => [s, REG_LABEL[s]]), r.status))
+                : h('span', { class: `reg-pill ${r.status}` }, REG_LABEL[r.status]),
+              canManage && h('button', { type: 'button', class: 'icon-btn', title: 'Remove', onclick: async () => {
+                if (await confirmDialog(`Remove ${name} from this programme's registration list?`, 'Remove')) { await repo.remove('registrations', r.id); toast('Removed'); await refreshRegs(); }
+              } }, icon('trash', { size: 14 }))))))
           : empty(regsFor(p.id).length ? 'No registrants match that search.' : 'No one has registered yet.'));
-      sel.sync(rows.map(({ r }) => r.id));
+      sel?.sync(rows.map(({ r }) => r.id));
     };
     draw();
-
-    const dlg = modal(`Registrations — ${p.name}`, h('div', {},
-      h('p', { class: 'hint' }, `${fmtDate(dateKey(p.occ))}${p.location ? ` · ${p.location}` : ''}`),
-      statTiles,
-      h('p', { class: 'actions' }, h('button', { class: 'btn sm', onclick: addRegistrant }, icon('plus', { size: 14 }), 'Add registrant')),
-      listBox), { xwide: true });
+    detailPane.replaceChildren(...[
+      h('div', { class: 'prog-detail-head' },
+        h('div', {}, h('h2', {}, p.name),
+          h('div', { class: 'hint' }, [p.occ.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }), p.location, p.recurring && 'Every year'].filter(Boolean).join(' · ')),
+          h('span', { class: `pill ${p.days >= 0 && p.days <= 1 ? 'warn' : p.days < 0 ? 'muted' : ''}` }, p.days < 0 ? `Held ${fmtDate(dateKey(p.occ))}` : countdownLabel(p.days))),
+        h('div', { class: 'actions' }, actions)),
+      p.notes && h('p', {}, p.notes),
+      counts, regList].filter(Boolean));
   };
+
+  const drawList = () => {
+    const source = progTab === 'previous' ? past : upcoming;
+    const rows = source.filter((p) => !listQ || `${p.name} ${p.location ?? ''}`.toLowerCase().includes(listQ.toLowerCase()));
+    listBox.replaceChildren(...rows.map((p) => {
+      const c = regCounts(p.id);
+      return h('li', { class: `prog-row ${p.id === selectedProgrammeId ? 'selected' : ''}`, onclick: () => { selectedProgrammeId = p.id; drawList(); renderDetail(p); } },
+        h('div', { class: 'prog-row-who' }, h('b', {}, p.name), h('span', { class: 'hint' }, fmtDate(dateKey(p.occ)))),
+        p.recurring && h('span', { class: 'prog-yearly', title: 'Every year' }, icon('sync', { size: 14 })),
+        h('span', { class: 'prog-badge', title: progTab === 'previous' ? 'Attended / signed up' : 'Signed up' }, progTab === 'previous' && c.total ? `${c.attended}/${c.total}` : String(c.total)));
+    }));
+    if (!rows.length) listBox.append(h('li', {}, empty(source.length ? 'No programme matches that search.' : progTab === 'previous' ? 'No past programmes yet.' : (canManage ? 'No programmes coming up — add one below.' : 'No programmes scheduled yet.'))));
+  };
+  const tabBtns = [['upcoming', 'Upcoming'], ['previous', 'Previous']].map(([k, label]) => h('button', { type: 'button', class: progTab === k ? 'on' : '',
+    onclick: () => { progTab = k; tabBtns.forEach((b, i) => b.classList.toggle('on', ['upcoming', 'previous'][i] === k)); pickDefault(); drawList(); } }, label));
+  const pickDefault = () => {
+    const source = progTab === 'previous' ? past : upcoming;
+    if (!source.some((p) => p.id === selectedProgrammeId)) selectedProgrammeId = source[0]?.id ?? null;
+    const p = withOcc.find((x) => x.id === selectedProgrammeId);
+    if (p) renderDetail(p); else detailPane.replaceChildren(h('div', { class: 'people-detail-empty' }, icon('calendar', { size: 30 }),
+      empty(withOcc.length ? 'Choose a programme from the list.' : 'No programmes yet.'),
+      canManage && h('button', { class: 'btn sm', onclick: () => editForm() }, icon('plus', { size: 14 }), 'Add programme')));
+  };
+  if (!withOcc.some((p) => p.id === selectedProgrammeId)) selectedProgrammeId = null;
+  if (selectedProgrammeId) progTab = upcoming.some((p) => p.id === selectedProgrammeId) ? 'upcoming' : 'previous';
+  else if (!upcoming.length && past.length) progTab = 'previous';
+  tabBtns.forEach((b, i) => b.classList.toggle('on', ['upcoming', 'previous'][i] === progTab));
+  pickDefault(); drawList();
+  const listPane = h('div', { class: 'card prog-list-pane' },
+    h('div', { class: 'tabs prog-tabs' }, tabBtns),
+    h('input', { type: 'search', placeholder: 'Search programmes…', oninput: (e) => { listQ = e.target.value; drawList(); } }),
+    listBox,
+    canManage && h('div', { class: 'prog-list-foot' },
+      h('button', { class: 'btn ghost sm', onclick: () => editForm() }, icon('plus', { size: 14 }), 'Add'),
+      h('button', { class: 'btn ghost sm', onclick: () => { const p = withOcc.find((x) => x.id === selectedProgrammeId); if (p) editForm(p); else toast('Choose a programme first.', 'err'); } }, icon('edit', { size: 14 }), 'Edit')));
 
   const editForm = (p = {}) => {
     const dlg = modal(p.id ? 'Edit programme' : 'New programme', h('form', { onsubmit: async (e) => {
       e.preventDefault(); const f = e.target;
-      await repo.save('programmes', { ...p, name: val(f, 'name'), date: val(f, 'date'), recurring: f.elements.recurring.checked,
+      const id = await repo.save('programmes', { ...p, name: val(f, 'name'), date: val(f, 'date'), recurring: f.elements.recurring.checked,
         location: val(f, 'location'), notes: val(f, 'notes') });
+      selectedProgrammeId = p.id ?? id;
       dlg.close(); toast('Saved'); rerender();
     } },
       h('div', { class: 'row' }, field('Programme name', h('input', { name: 'name', required: true, value: p.name ?? '', placeholder: 'Annual Convention, Harvest, Watch Night…' })),
@@ -145,31 +196,8 @@ export async function programmesView({ repo, user, members, rerender }) {
       field('Notes', h('textarea', { name: 'notes', rows: 2 }, p.notes ?? '')),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save'),
         p.id && h('button', { type: 'button', class: 'btn del', onclick: async () => {
-          if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await repo.remove('programmes', p.id); dlg.close(); rerender(); } } }, icon('trash', { size: 15 }), 'Delete'))));
+          if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await repo.remove('programmes', p.id); selectedProgrammeId = null; dlg.close(); rerender(); } } }, icon('trash', { size: 15 }), 'Delete'))));
   };
-
-  // ---- bulk delete: select several programmes (checkbox column) and remove them together.
-  // Upcoming and past get their own bulk bar/selection since they're separate tables — each
-  // one's "select all" only ever selects what's in that table.
-  const bulkDeleteProgrammes = async (ids) => {
-    if (!(await confirmDialog(`Delete ${ids.length} programme${ids.length === 1 ? '' : 's'}? This can't be undone.`, 'Delete'))) return;
-    for (const id of ids) await repo.remove('programmes', id);
-    toast(`${ids.length} programme${ids.length === 1 ? '' : 's'} deleted`); rerender();
-  };
-  const selUpcoming = canManage ? bulkBar([{ label: 'Delete', danger: true, run: bulkDeleteProgrammes }]) : null;
-  const selPast = canManage ? bulkBar([{ label: 'Delete', danger: true, run: bulkDeleteProgrammes }]) : null;
-
-  const row = (p, sel) => h('tr', { class: canManage ? 'click' : '', onclick: canManage ? () => editForm(p) : null },
-    sel && h('td', { class: 'sel-col', onclick: (e) => e.stopPropagation() }, sel.box(p.id)),
-    h('td', {}, h('b', {}, p.name), p.location ? h('div', { class: 'hint' }, p.location) : null),
-    h('td', {}, fmtDate(dateKey(p.occ))),
-    h('td', {}, p.recurring ? h('span', { class: 'pill' }, 'Yearly') : null),
-    h('td', {}, h('span', { class: `pill ${p.days <= 1 ? 'warn' : ''}` }, countdownLabel(p.days))),
-    h('td', { onclick: (e) => e.stopPropagation() },
-      (() => { const c = regCounts(p.id); return h('button', { type: 'button', class: 'btn ghost sm', onclick: () => openRegistrations(p) },
-        icon('members', { size: 14 }), c.total ? `${c.total} registered` : 'Register'); })()));
-  selUpcoming?.sync(upcoming.map((p) => p.id));
-  selPast?.sync(past.map((p) => p.id));
 
   // Export CSV / PDF — the whole calendar (upcoming and past), each programme's own
   // registration counts included, same as the on-screen "N registered" button per row.
@@ -191,9 +219,5 @@ export async function programmesView({ repo, user, members, rerender }) {
         h('button', { class: 'btn ghost', onclick: exportCsv }, icon('download', { size: 15 }), 'Export CSV'),
         canManage && h('button', { class: 'btn', onclick: () => editForm() }, icon('plus', { size: 15 }), 'Add programme'))),
     h('p', { class: 'hint noprint' }, "Your church's yearly calendar of programmes. Whichever one is coming up within the next two weeks also shows on the Home dashboard, counting down to the day."),
-    h('div', { class: 'card noprint' }, selUpcoming?.bar, upcoming.length ? h('table', {}, h('thead', {}, h('tr', {}, selUpcoming && h('th', { class: 'sel-col' }, selUpcoming.headBox()), ['Programme', 'Date', '', '', 'Registrations'].map((t) => h('th', {}, t)))),
-      h('tbody', {}, upcoming.map((p) => row(p, selUpcoming)))) : empty(canManage ? "No programmes yet — add your Annual Convention, Harvest, Watch Night service…" : 'No programmes scheduled yet.')),
-    past.length > 0 && h('div', { class: 'card noprint' }, h('b', {}, 'Past programmes'), selPast?.bar,
-      h('table', {}, selPast && h('thead', {}, h('tr', {}, h('th', { class: 'sel-col' }, selPast.headBox()), h('th'), h('th'), h('th'), h('th'), h('th'))),
-        h('tbody', {}, past.map((p) => row(p, selPast))))));
+    h('div', { class: 'prog-shell noprint' }, listPane, detailPane));
 }

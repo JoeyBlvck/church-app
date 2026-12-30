@@ -971,3 +971,76 @@ input[type="file"]::file-selector-button:hover { background:var(--pill); }
 .import-card > summary::before { content:'\25B8'; color:var(--mute); transition:transform .15s; }
 .import-card[open] > summary::before { transform:rotate(90deg); }
 .import-card[open] > summary { margin-bottom:10px; }
+
+
+/* ---------- Programmes: split view (list left, chosen programme right) ---------- */
+.prog-shell { display:grid; grid-template-columns:minmax(260px,320px) 1fr; gap:16px; align-items:start; }
+.prog-list-pane { display:flex; flex-direction:column; gap:10px; padding:14px; }
+.prog-tabs { width:100%; margin:0; display:grid; grid-template-columns:1fr 1fr; }
+.prog-tabs button { text-align:center; }
+.prog-list { list-style:none; margin:0 -14px; padding:0; max-height:min(60vh,560px); overflow-y:auto; border-top:1px solid var(--line); }
+.prog-row { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
+.prog-row:hover { background:var(--bg-base); }
+.prog-row.selected { background:var(--primary); color:#fff; }
+.prog-row.selected .hint { color:rgba(255,255,255,.8); }
+.prog-row-who { flex:1; min-width:0; display:flex; flex-direction:column; }
+.prog-row-who b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.prog-yearly { color:var(--mute); display:flex; } .prog-row.selected .prog-yearly { color:#fff; }
+.prog-badge { min-width:30px; padding:2px 8px; border-radius:7px; background:var(--primary); color:#fff; font-size:12.5px; font-weight:700; text-align:center; }
+.prog-row.selected .prog-badge { background:none; border:1.5px solid #fff; }
+.prog-list-foot { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.prog-list-foot .btn { justify-content:center; }
+.prog-detail { min-height:360px; }
+.prog-detail-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px; }
+.prog-detail-head h2 { margin:0 0 3px; color:var(--primary); font-size:22px; }
+.prog-detail-head .pill { margin-top:8px; }
+.prog-counts { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:4px 0 14px; }
+.prog-count { border:1px solid var(--line); border-radius:12px; padding:10px 12px; background:var(--bg-base); }
+.prog-count b { display:block; font-size:20px; }
+.prog-count span { font-size:12px; color:var(--mute); }
+.prog-count.attended b { color:var(--ok); } .prog-count.cancelled b { color:var(--mute); }
+.reg-table { border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-top:8px; }
+.reg-head { display:flex; align-items:center; gap:10px; padding:11px 14px; background:var(--primary); color:#fff; font-weight:650; }
+.reg-row { display:flex; align-items:center; gap:10px; padding:10px 14px; border-top:1px solid var(--line); }
+.reg-who { flex:1; min-width:0; display:flex; flex-direction:column; }
+.reg-status { display:flex; align-items:center; gap:6px; }
+.reg-pill { min-width:110px; padding:5px 10px; border-radius:8px; font:inherit; font-size:12.5px; font-weight:700; text-align:center; border:1.5px solid transparent; }
+select.reg-pill { cursor:pointer; text-align-last:center; }
+.reg-pill.registered { background:var(--mute); color:#fff; }
+.reg-pill.attended { background:var(--primary); color:#fff; }
+.reg-pill.cancelled { background:var(--panel); color:var(--mute); border-color:var(--line); }
+@media (max-width:1180px) { .prog-counts { grid-template-columns:repeat(2,1fr); } }
+@media (max-width:900px) { .prog-shell { grid-template-columns:1fr; } .prog-list { max-height:280px; } }
+
+/* ---------- Home: quick actions ---------- */
+.quick-actions { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
+@media (max-width:1200px) { .quick-actions { grid-template-columns:repeat(2,1fr); } }
+@media (max-width:420px) { .quick-actions { grid-template-columns:1fr; } }
+.quick-action { display:flex; align-items:center; gap:12px; padding:14px 16px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  box-shadow:var(--shadow); font:inherit; color:var(--ink); text-align:left; cursor:pointer; transition:border-color .15s, transform .15s, box-shadow .15s; }
+.quick-action:hover, .quick-action:focus-visible { border-color:color-mix(in srgb, var(--primary) 45%, var(--line)); box-shadow:var(--shadow-lift); transform:translateY(-1px); outline:none; }
+.qa-ico { width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--pill); color:var(--primary); flex-shrink:0; }
+.qa-text { display:flex; flex-direction:column; min-width:0; }
+.qa-text b { font-size:14.5px; } .qa-text span { font-size:12.5px; color:var(--mute); }
+html.desktop .quick-action { cursor:default; }
+
+/* ---------- Finance: Accounts & Funds ---------- */
+.acct-summary .stat b { font-size:26px; }
+.acct-cap { font-size:11.5px !important; font-weight:650; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); }
+.acct-cols { display:grid; grid-template-columns:3fr 2fr; gap:14px; align-items:start; }
+.acct-card { padding:0; overflow:hidden; }
+.acct-title { display:block; padding:16px 20px; color:var(--primary); font-size:16px; border-bottom:1px solid var(--line); }
+.acct-card .empty, .acct-card > p { padding:0 20px; }
+.acct-list { display:flex; flex-direction:column; }
+.acct-row { display:flex; align-items:center; gap:12px; width:100%; padding:13px 20px; border:0; border-bottom:1px solid var(--line); background:none; font:inherit; color:var(--ink); text-align:left; cursor:pointer; }
+button.acct-row:hover { background:var(--bg-base); }
+.acct-row.total { cursor:default; background:var(--bg-base); }
+.acct-who { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.acct-who span { font-size:12.5px; color:var(--mute); }
+.acct-row.fund .meter { margin:5px 0 1px; max-width:260px; }
+.acct-row.fund .meter i { background:var(--primary); }
+.acct-amt { font-weight:700; font-size:15px; white-space:nowrap; }
+.acct-amt.neg, .acct-summary .neg { color:var(--bad); }
+.acct-chev { color:var(--mute); font-size:20px; line-height:1; }
+.acct-foot { padding:12px 20px; }
+@media (max-width:1000px) { .acct-cols { grid-template-columns:1fr; } }

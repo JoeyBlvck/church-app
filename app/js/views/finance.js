@@ -156,21 +156,38 @@ export async function financeView({ repo, user, ministries, members, rerender, i
     const accRows = accounts.slice().sort(byName).map((a) => ({ a, balance: balanceOf(tx.filter((t) => t.accountId === a.id), a.openingBalance ?? 0) }));
     const fundRows = funds.slice().sort(byName).map((fd) => ({ fd, balance: balanceOf(tx.filter((t) => t.fundId === fd.id)) }));
     const total = sum(accRows, (r) => r.balance);
+    // Three summary boxes, then accounts as a list with balances on the right and each fund with
+    // a progress bar (towards its goal, or its share of the money when it has no goal).
+    const inFunds = sum(fundRows, (r) => r.balance);
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const chev = h('span', { class: 'acct-chev', 'aria-hidden': 'true' }, '›');
     body.replaceChildren(
-      h('div', { class: 'grid' }, h('div', { class: 'card stat' }, h('b', {}, money(total)), h('span', {}, 'Across all accounts'))),
-      h('div', { class: 'card' }, h('div', { class: 'bar' }, h('b', {}, 'Accounts'), h('button', { class: 'btn ghost sm', onclick: () => accountForm() }, icon('plus', { size: 14 }), 'Add account')),
-        accRows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Account', 'Type', 'Balance'].map((t) => h('th', {}, t)))),
-          h('tbody', {}, accRows.map(({ a, balance }) => h('tr', { class: 'click', onclick: () => accountForm(a) },
-            h('td', {}, h('b', {}, a.name), a.notes ? h('div', { class: 'hint' }, a.notes) : null), h('td', {}, h('span', { class: 'pill' }, a.type)), h('td', { class: balance < 0 ? 'neg' : '' }, money(balance))))))
-          : empty('No accounts yet — add your main bank account, mobile money wallet, or cash box to start tracking real balances.')),
-      h('div', { class: 'card' }, h('div', { class: 'bar' }, h('b', {}, 'Funds'), h('button', { class: 'btn ghost sm', onclick: () => fundForm() }, icon('plus', { size: 14 }), 'Add fund')),
-        fundRows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Fund', 'Raised', 'Goal', 'Progress'].map((t) => h('th', {}, t)))),
-          h('tbody', {}, fundRows.map(({ fd, balance }) => { const pct = fd.goal ? Math.min(100, Math.round((balance / fd.goal) * 100)) : null;
-            return h('tr', { class: 'click', onclick: () => fundForm(fd) },
-              h('td', {}, h('b', {}, fd.name), fd.notes ? h('div', { class: 'hint' }, fd.notes) : null), h('td', {}, money(balance)),
-              h('td', {}, fd.goal ? money(fd.goal) : h('span', { class: 'hint' }, 'No target')),
-              h('td', {}, pct != null ? h('div', {}, h('div', { class: 'meter' }, h('i', { style: `width:${pct}%` })), h('span', { class: 'hint' }, `${pct}%`)) : h('span', { class: 'hint' }, '—'))); })))
-          : empty('No funds yet — add a Building Fund, Missions Fund, or any other designated giving you want a progress bar for.')));
+      h('div', { class: 'grid acct-summary' },
+        h('div', { class: 'card stat' }, h('span', { class: 'acct-cap' }, 'Total in accounts'), h('b', { class: total < 0 ? 'neg' : '' }, money(total)), h('span', {}, plural(accRows.length, 'account'))),
+        h('div', { class: 'card stat' }, h('span', { class: 'acct-cap' }, 'Held in funds'), h('b', {}, money(inFunds)), h('span', {}, plural(fundRows.length, 'fund'))),
+        h('div', { class: 'card stat' }, h('span', { class: 'acct-cap' }, 'General money'), h('b', { class: total - inFunds < 0 ? 'neg' : '' }, money(total - inFunds)), h('span', {}, 'Not set aside in a fund'))),
+      h('div', { class: 'acct-cols' },
+        h('div', { class: 'card acct-card' }, h('b', { class: 'acct-title' }, 'Accounts'),
+          accRows.length ? h('div', { class: 'acct-list' },
+            ...accRows.map(({ a, balance }) => h('button', { type: 'button', class: 'acct-row', onclick: () => accountForm(a) },
+              h('div', { class: 'acct-who' }, h('b', {}, a.name), h('span', {}, [a.type && a.type[0].toUpperCase() + a.type.slice(1), a.notes].filter(Boolean).join(' · '))),
+              h('span', { class: `acct-amt ${balance < 0 ? 'neg' : ''}` }, money(balance)), chev.cloneNode(true))),
+            h('div', { class: 'acct-row total' }, h('div', { class: 'acct-who' }, h('b', {}, 'Total')), h('span', { class: `acct-amt ${total < 0 ? 'neg' : ''}` }, money(total))))
+            : empty('No accounts yet — add your main bank account, mobile money wallet, or cash box to start tracking real balances.'),
+          h('div', { class: 'acct-foot' }, h('button', { class: 'btn ghost sm', onclick: () => accountForm() }, icon('plus', { size: 14 }), 'Add account'))),
+        h('div', { class: 'card acct-card' }, h('b', { class: 'acct-title' }, 'Funds'),
+          fundRows.length ? h('div', { class: 'acct-list' },
+            ...fundRows.map(({ fd, balance }) => {
+              const pct = fd.goal ? Math.min(100, Math.max(0, Math.round((balance / fd.goal) * 100))) : (inFunds > 0 ? Math.max(0, Math.round((balance / inFunds) * 100)) : 0);
+              return h('button', { type: 'button', class: 'acct-row fund', onclick: () => fundForm(fd) },
+                h('div', { class: 'acct-who' }, h('b', {}, fd.name),
+                  h('div', { class: 'meter' }, h('i', { style: `width:${pct}%` })),
+                  h('span', {}, fd.goal ? `${pct}% of ${money(fd.goal)} goal` : `${pct}% of money in funds`)),
+                h('span', { class: `acct-amt ${balance < 0 ? 'neg' : ''}` }, money(balance)));
+            }),
+            h('div', { class: 'acct-row total' }, h('div', { class: 'acct-who' }, h('b', {}, 'Total')), h('span', { class: 'acct-amt' }, money(inFunds))))
+            : empty('No funds yet — add a Building Fund, Missions Fund, or any other designated giving you want a progress bar for.'),
+          h('div', { class: 'acct-foot' }, h('button', { class: 'btn ghost sm', onclick: () => fundForm() }, icon('plus', { size: 14 }), 'Add fund')))));
   };
 
   // ---------- body ----------
@@ -236,5 +253,5 @@ export async function financeView({ repo, user, ministries, members, rerender, i
   const tabs = h('div', { class: 'tabs' });
   const drawTabs = () => tabs.replaceChildren(...tabKeys.map((k) => h('button', { class: financeTab === k ? 'on' : '', onclick: () => { financeTab = k; drawTabs(); TAB_DRAW[k](); } }, TAB_LABEL[k] ?? (isLeader ? 'Ministry finance' : 'Income & expenses'))));
   drawTabs(); TAB_DRAW[financeTab]();
-  return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Finance'), h('div', { class: 'actions' }, !isLeader && h('button', { class: 'btn ghost', onclick: () => pledgeForm() }, icon('plus', { size: 15 }), 'Pledge'), h('button', { class: 'btn', onclick: () => txForm() }, icon('plus', { size: 15 }), 'Record'))), tabs, body);
+  return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Finance'), h('div', { class: 'actions' }, !isLeader && h('button', { class: 'btn ghost', onclick: () => pledgeForm() }, icon('plus', { size: 15 }), 'Pledge'), h('button', { class: 'btn', 'data-quick': 'record-giving', onclick: () => txForm() }, icon('plus', { size: 15 }), 'Record'))), tabs, body);
 }
