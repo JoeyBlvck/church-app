@@ -5,8 +5,9 @@ import { checkForUpdate, signOutIfInstalledOutsideUpdater } from './updater.js';
 import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, daysUntil, countdownLabel, sum, money, passwordField, modal, isNetworkError, brandLogo, progress, revealInSettings, roleLabel } from './ui.js';
 import { icon } from './icons.js';
 import { openRestore } from './restore.js';
-import { getTheme, setTheme } from './theme.js';
+import { getTheme, setTheme, withColourFade } from './theme.js';
 import { applyBrand } from './brand.js';
+import { countUpIn } from './motion.js';
 
 console.log(`The ChurchFlow build: v${APP_VERSION}`); // sanity check: confirms which build the browser actually loaded
 
@@ -317,17 +318,26 @@ function notificationBell(items, go, rerender) {
 // background: a redraw nobody asked for (the automatic sync bringing in new records) -- drawn in place
 // with no fade-in, so the screen doesn't visibly blink.
 let quietRedraw = false;
+// arriving: this draw is the first of a screen (the app just opened, someone signed in, or a different
+// tab was picked). Only then do the Home numbers count up and the bars and rings fill in -- not on a
+// save or a background sync redrawing the same screen, where it would just be distracting.
+let arriving = true;
 async function render({ background = false } = {}) {
   quietRedraw = background;
   const nav = navPending; navPending = false;
+  if (nav) arriving = true;
   if (nav) progress.start();
   try { return await renderScreen(); } finally { if (nav) progress.done(); }
 }
 
 async function renderScreen() {
   const id = ++renderId;
+  // Read these now: a background sync can start its own render while this one is still fetching,
+  // and must not change how THIS draw looks (fade or no fade, arrival effects or not).
+  const quiet = quietRedraw, arrive = arriving && !quiet;
   const user = await repo.user();
   if (!user) {
+    arriving = true; // whoever signs in next gets their Home drawn as a fresh arrival
     // A password-reset email links back here as /?resetToken=... — caught before the normal
     // login screen so following that link works the same whether or not this device happens to
     // already have a stale/expired session lying around.
@@ -403,7 +413,7 @@ async function renderScreen() {
         h('div', { class: 'account-card-who' }, h('b', {}, user.name), h('small', {}, user.email), h('span', { class: 'pill' }, roleLabel(user.role)))),
       acctItem('My profile', 'members', () => openSettingsAt('my-profile')),
       acctItem('Change password', 'lock', () => openSettingsAt('my-password')),
-      acctItem(dark ? 'Light mode' : 'Dark mode', dark ? 'sun' : 'moon', () => { setTheme(dark ? 'light' : 'dark'); render(); }),
+      acctItem(dark ? 'Light mode' : 'Dark mode', dark ? 'sun' : 'moon', () => withColourFade(async () => { setTheme(dark ? 'light' : 'dark'); await render(); })),
       acctItem('Settings', 'settings', () => openSettingsAt(null)),
       h('div', { class: 'menu-sep' }),
       acctItem('Sign out', 'signout', () => signOut(), true)));
@@ -459,9 +469,13 @@ async function renderScreen() {
         h('button', { type: 'button', class: 'nav-me-who', title: 'My profile', onclick: () => openSettingsAt('my-profile') },
           avatar(user.name, user.photo, 36), h('span', { class: 'nav-me-text' }, h('b', {}, user.name), h('small', {}, roleLabel(user.role)))),
         h('button', { type: 'button', class: 'nav-me-out', title: 'Sign out', 'aria-label': 'Sign out', onclick: signOut }, icon('signout', { size: 18 })))),
-    h('main', {}, h('div', { class: 'bar top' }, topBar), h('div', { class: quietRedraw ? '' : 'view-enter' }, view)),
+    h('main', {}, h('div', { class: 'bar top' }, topBar), h('div', { class: quiet ? '' : arrive ? 'view-enter view-arrive' : 'view-enter' }, view)),
     mobileTabbar,
     isLocalEdition && await desktopStatusBar(user, pending)));
+  // A tab chosen while drawing (the role's default screen on first open) is the one just drawn: don't
+  // let it count as a fresh navigation for whatever redraws next (e.g. switching dark mode).
+  navPending = false;
+  if (arrive) { arriving = false; countUpIn(root.querySelector('.view-arrive')); }
 }
 
 // ======================= desktop (offline, one-PC) edition =======================

@@ -149,6 +149,26 @@ html[data-theme="dark"] { color-scheme: dark; }
 @keyframes view-fade-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
 .view-enter { animation: view-fade-in .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .view-enter { animation: none; } }
+
+/* Arrival effects, only on the first draw of a screen (.view-arrive, see `arriving` in main.js):
+   progress meters slide out to their value, rings and donuts draw round, and chart bars rise.
+   The numbers in the stat boxes count up in app/js/motion.js. All off when the PC reduces motion. */
+@keyframes meter-fill { from { transform:scaleX(0); } }
+@keyframes arc-draw { from { stroke-dasharray:0 1000; } }
+@keyframes bar-rise { from { transform:scaleY(0); } }
+.view-arrive .meter i { transform-origin:left center; animation:meter-fill .9s cubic-bezier(.2,.7,.2,1) .1s both; }
+.view-arrive .chart.ring circle + circle,
+.view-arrive .chart.donut circle + circle { animation:arc-draw 1s cubic-bezier(.3,.7,.2,1) .1s both; }
+.view-arrive .chart rect.col { transform-box:fill-box; transform-origin:center bottom; animation:bar-rise .7s cubic-bezier(.2,.7,.2,1) .05s both; }
+.view-arrive .chart rect.col:nth-of-type(2) { animation-delay:.09s; } .view-arrive .chart rect.col:nth-of-type(3) { animation-delay:.13s; }
+.view-arrive .chart rect.col:nth-of-type(4) { animation-delay:.17s; } .view-arrive .chart rect.col:nth-of-type(5) { animation-delay:.21s; }
+.view-arrive .chart rect.col:nth-of-type(6) { animation-delay:.25s; } .view-arrive .chart rect.col:nth-of-type(n+7) { animation-delay:.29s; }
+/* Changing dark mode or the colour theme cross-fades the whole screen (withColourFade in theme.js). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration:.38s; animation-timing-function:ease; }
+@media (prefers-reduced-motion: reduce) {
+  .view-arrive .meter i, .view-arrive .chart.ring circle + circle, .view-arrive .chart.donut circle + circle, .view-arrive .chart rect.col { animation:none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation:none; }
+}
 body {
   margin:0; font:15px/1.48 'Inter Tight','Inter',-apple-system,"Segoe UI",system-ui,sans-serif; color:var(--ink);
   background:var(--bg-base);

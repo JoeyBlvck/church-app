@@ -19,6 +19,17 @@ export function applyTheme(theme = getTheme()) {
   document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
 }
 
+// Changing the colours (dark mode, or the church's colour theme) cross-fades the old screen into the
+// new one instead of jumping. Uses the browser's View Transitions (WebView2 on Windows has it); where
+// that is missing, or the PC is set to reduce motion, the change just happens straight away.
+export async function withColourFade(change) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || reduce) return change();
+  const t = document.startViewTransition(change);
+  t.ready.catch(() => {}); t.finished.catch(() => {});
+  return t.updateCallbackDone;
+}
+
 export function setTheme(theme) {
   try { localStorage.setItem(KEY, theme === 'dark' ? 'dark' : 'light'); } catch {}
   applyTheme(theme);

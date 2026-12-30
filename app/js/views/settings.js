@@ -2,7 +2,7 @@ import { h, field, val, opts, download, today, toast, confirmDialog, fmtDate, ph
 import { icon } from '../icons.js';
 import { toCSV } from '../csv.js';
 import { renderQrToCanvas, qrToSvgString } from '../vendor/qrcode.js';
-import { getTheme, setTheme } from '../theme.js';
+import { getTheme, setTheme, withColourFade } from '../theme.js';
 import { APP_VERSION, isLocalEdition } from '../config.js';
 import { openRestore } from '../restore.js';
 import { DAY_NAMES } from '../importers.js';
@@ -48,8 +48,8 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
   // that syncs between a person's own devices or is visible to anyone else — so this just flips
   // it immediately and re-renders, with no form/save step of its own.
   const themeTabs = h('div', { class: 'tabs' },
-    h('button', { type: 'button', class: getTheme() === 'light' ? 'on' : '', onclick: () => { setTheme('light'); rerender(); } }, 'Light'),
-    h('button', { type: 'button', class: getTheme() === 'dark' ? 'on' : '', onclick: () => { setTheme('dark'); rerender(); } }, 'Dark'));
+    h('button', { type: 'button', class: getTheme() === 'light' ? 'on' : '', onclick: () => { if (getTheme() !== 'light') withColourFade(async () => { setTheme('light'); await rerender(); }); } }, 'Light'),
+    h('button', { type: 'button', class: getTheme() === 'dark' ? 'on' : '', onclick: () => { if (getTheme() !== 'dark') withColourFade(async () => { setTheme('dark'); await rerender(); }); } }, 'Dark'));
   // ---- church profile: logo, motto, location, district, region, dashboard background photo ----
   // Everyone can read this (it shows in the sidebar for every role); only owner/admin may
   // change it, so a leader/treasurer/secretary just sees it laid out, not an edit form.
@@ -101,7 +101,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
     h('div', { class: 'brand-picker' }, BRANDS.map((b) => h('button', { type: 'button', class: `brand-swatch ${b.id === currentBrand ? 'on' : ''}`, disabled: !canManageChurch, 'aria-pressed': String(b.id === currentBrand),
       onclick: async () => {
         if (b.id === (cs.brandColor ?? DEFAULT_BRAND)) return;
-        try { await repo.save('settings', { ...cs, id: 'church', brandColor: b.id }); applyBrand(b.id); toast(`Colours changed to ${b.name}`); rerender(); }
+        try { await repo.save('settings', { ...cs, id: 'church', brandColor: b.id }); await withColourFade(async () => { applyBrand(b.id); await rerender(); }); toast(`Colours changed to ${b.name}`); }
         catch (ex) { toast(ex.message, 'err'); }
       } }, h('span', { class: 'brand-dots' }, b.swatch.map((c) => h('i', { style: `background:${c}` }))), b.name))));
 
