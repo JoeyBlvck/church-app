@@ -377,21 +377,51 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
       return { id };
     },
 
-    // Admins update a staff account: deactivate, change role/ministries, reset password.
+    // Admins update a staff account: name, email (their login), role/ministries, active or not, new password.
+    // Nobody changes their own role or switches their own account off here (they could lock themselves out).
     'POST /users/update': (req, body) => {
       const u = auth(req);
       if (!['owner', 'admin'].includes(u.role)) throw new HttpError(403, 'forbidden');
       const row = q.userByIdAndTenant.get(body.id ?? '', u.tenantId);
       if (!row) throw new HttpError(404, 'no such user');
       if (row.role === 'owner') throw new HttpError(403, 'the super admin account cannot be changed here');
+      const self = row.id === u.id;
       const role = body.role ?? row.role;
       if (!ROLES.includes(role)) throw new HttpError(400, 'bad role');
+      if (self && role !== row.role) throw new HttpError(400, 'You cannot change your own role. Ask the super admin.');
+      const active = body.active === undefined ? row.active : (body.active ? 1 : 0);
+      if (self && !active) throw new HttpError(400, 'You cannot switch off your own account.');
       const ministryIds = body.ministryIds ?? JSON.parse(row.ministry_ids);
       if (role === 'leader' && !ministryIds.length) throw new HttpError(400, 'leader needs ministryIds');
-      if (body.password != null && body.password.length < 8) throw new HttpError(400, '8+ char password required');
+      if (body.password != null && body.password !== '' && body.password.length < 8) throw new HttpError(400, '8+ char password required');
+      const name = body.name === undefined ? row.name : String(body.name).trim();
+      if (!name) throw new HttpError(400, 'Enter a name.');
+      const email = body.email === undefined ? row.email : String(body.email).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Enter a valid email address.');
+      if (email !== row.email && q.tenantByEmail.get(email)) throw new HttpError(409, 'That email is already used by another login.');
+      db.prepare('UPDATE users SET name = ?, email = ? WHERE id = ?').run(name, email, row.id);
       q.updateUserRoleEtc.run(
-        role, JSON.stringify(role === 'leader' ? ministryIds : []), body.active === false ? 0 : 1,
+        role, JSON.stringify(role === 'leader' ? ministryIds : []), active,
         body.password ? hashPassword(body.password) : row.pass_hash, row.id);
+      return { ok: true };
+    },
+
+    // Admins delete a staff login for good. Records they made stay (they are signed with the person's
+    // name, not tied to the login). The super admin's login and your own cannot be deleted.
+    'POST /users/delete': (req, body) => {
+      const u = auth(req);
+      if (!['owner', 'admin'].includes(u.role)) throw new HttpError(403, 'forbidden');
+      const row = q.userByIdAndTenant.get(body.id ?? '', u.tenantId);
+      if (!row) throw new HttpError(404, 'no such user');
+      if (row.role === 'owner') throw new HttpError(403, 'The super admin account cannot be deleted.');
+      if (row.id === u.id) throw new HttpError(400, 'You cannot delete your own login.');
+      db.exec('BEGIN');
+      try {
+        db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(row.id);
+        db.prepare('DELETE FROM recovery_codes WHERE user_id = ?').run(row.id);
+        db.prepare('DELETE FROM users WHERE id = ?').run(row.id);
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
       return { ok: true };
     },
 

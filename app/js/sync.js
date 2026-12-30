@@ -78,6 +78,7 @@ export function createRepo(store, { baseUrl, fetchImpl = globalThis.fetch, now =
     createStaff: (input) => http('POST', '/users', input),
     listStaff: () => http('GET', '/users'),
     updateStaff: (input) => http('POST', '/users/update', input),
+    deleteStaff: (id) => http('POST', '/users/delete', { id }),
     async changePassword(current, next) {
       const r = await http('POST', '/auth/change-password', { current, next });
       const user = await store.getMeta('user');

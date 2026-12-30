@@ -1229,3 +1229,9 @@ html.desktop .nav-me-who, html.desktop .nav-me-out { cursor:default; }
 .donut-legend li { display:grid; grid-template-columns:12px 1fr auto 42px; align-items:center; gap:8px; padding:5px 0; font-size:13.5px; }
 .donut-legend i { width:12px; height:12px; border-radius:4px; }
 .donut-legend span { color:var(--mute); } .donut-legend em { font-style:normal; color:var(--mute); font-size:12.5px; text-align:right; }
+
+/* Staff & leaders: Edit / Delete on each login */
+.staff-actions { display:flex; gap:6px; justify-content:flex-end; }
+.staff-actions-cell { text-align:right; white-space:nowrap; }
+.btn.staff-del { color:var(--bad); }
+.btn.staff-del:hover { background:var(--bad-bg); border-color:color-mix(in srgb, var(--bad) 35%, var(--line)); }

@@ -3,13 +3,16 @@ import { icon } from '../icons.js';
 import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, bulkBar, ROLE_HELP, roleLabel } from '../ui.js';
 import { isLocalEdition } from '../config.js';
 
-export async function staffView({ repo, ministries, rerender }) {
+export async function staffView({ repo, user, ministries, rerender }) {
   let list = [], err = '';
   try { list = await repo.listStaff(); } catch { err = isLocalEdition ? 'The church records are not responding. Close The ChurchFlow and open it again.' : 'Connect to the internet to manage staff accounts.'; }
   const mName = Object.fromEntries(ministries.map((m) => [m.id, m.name]));
 
+  // Add or edit a login. Editing changes the name, the email they sign in with, the role, the ministry
+  // (leaders), whether the account is switched on, and optionally sets a new password.
   const form = (u = {}) => {
-    const roleSel = h('select', { name: 'role', onchange: () => (minBox.hidden = roleSel.value !== 'leader') }, opts(Object.keys(ROLE_HELP).map((k) => [k, roleLabel(k)]), u.role ?? 'leader'));
+    const self = u.id && u.id === user.id;
+    const roleSel = h('select', { name: 'role', disabled: self, onchange: () => (minBox.hidden = roleSel.value !== 'leader') }, opts(Object.keys(ROLE_HELP).map((k) => [k, roleLabel(k)]), u.role ?? 'leader'));
     const minSel = h('select', { name: 'ministry' }, opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), u.ministry_ids?.[0]));
     const minBox = field('Ministry they lead', minSel);
     minBox.hidden = (u.role ?? 'leader') !== 'leader';
@@ -18,24 +21,42 @@ export async function staffView({ repo, ministries, rerender }) {
       try {
         const role = val(f, 'role'), ministryIds = role === 'leader' ? [val(f, 'ministry')].filter(Boolean) : [];
         if (role === 'leader' && !ministryIds.length) return toast('Create a ministry first, then assign the leader.', 'err');
-        if (u.id) await repo.updateStaff({ id: u.id, role, ministryIds, password: val(f, 'password') || undefined });
+        if (u.id) await repo.updateStaff({ id: u.id, name: val(f, 'name'), email: val(f, 'email'), role, ministryIds, active: self ? undefined : f.elements.active.checked, password: val(f, 'password') || undefined });
         else await repo.createStaff({ name: val(f, 'name'), email: val(f, 'email'), password: val(f, 'password'), role, ministryIds });
-        dlg.close(); toast('Saved'); rerender();
+        dlg.close(); toast(u.id ? 'Changes saved' : 'Account created'); rerender();
       } catch (ex) { toast(ex.message, 'err'); }
     } },
-      h('div', { class: 'row' }, !u.id && field('Name', h('input', { name: 'name', required: true })), !u.id && field('Email (login)', h('input', { name: 'email', type: 'email', required: true })),
+      h('div', { class: 'row' },
+        field('Name', h('input', { name: 'name', required: true, value: u.name ?? '' })),
+        field('Email (login)', h('input', { name: 'email', type: 'email', required: true, value: u.email ?? '' }), u.id ? 'Changing this changes the email they sign in with.' : null),
         field(u.id ? 'New password (leave blank to keep)' : 'Temporary password', h('input', { name: 'password', minlength: 8, required: !u.id, autocomplete: 'new-password' }), '8+ characters'),
-        field('Role', roleSel, 'Admin sees everything; leaders see only their ministry.'), minBox),
-      h('p', { class: 'actions' }, h('button', { class: 'btn' }, u.id ? 'Save' : 'Create account'),
-        u.id && h('button', { type: 'button', class: 'btn del', onclick: async () => { if (await confirmDialog(`Deactivate ${u.name}? They are signed out immediately.`, 'Deactivate')) { await repo.updateStaff({ id: u.id, active: false }); dlg.close(); rerender(); } } }, icon('trash', { size: 15 }), 'Deactivate')));
+        field('Role', roleSel, self ? 'You cannot change your own role.' : 'Admin sees everything; leaders see only their ministry.'), minBox),
+      u.id && !self && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'active', checked: !!u.active }), ' Account switched on (untick to stop them signing in, without deleting the login)'),
+      h('p', { class: 'actions' }, h('button', { class: 'btn' }, u.id ? 'Save changes' : 'Create account'),
+        u.id && !self && h('button', { type: 'button', class: 'btn del', onclick: () => { dlg.close(); remove(u); } }, icon('trash', { size: 15 }), 'Delete login')));
     const dlg = modal(u.id ? `Edit ${u.name}` : 'New staff account', f);
+  };
+
+  const remove = async (u) => {
+    if (!(await confirmDialog(`Delete ${u.name}'s login for good? They will no longer be able to sign in. Records they entered (giving, attendance, notices) stay as they are. To stop them signing in for now, use Edit and switch the account off instead.`, 'Delete login'))) return;
+    try { await repo.deleteStaff(u.id); toast(`${u.name}'s login deleted`); rerender(); } catch (ex) { toast(ex.message, 'err'); }
+  };
+
+  const rowActions = (u) => {
+    if (u.role === 'owner') return h('span', { class: 'hint' }, u.id === user.id ? 'You · change in My account' : 'Main account');
+    const self = u.id === user.id;
+    return h('div', { class: 'staff-actions' },
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => form(u) }, icon('edit', { size: 14 }), 'Edit'),
+      !self && h('button', { type: 'button', class: 'btn ghost sm staff-del', title: `Delete ${u.name}'s login`, onclick: () => remove(u) }, icon('trash', { size: 14 }), 'Delete'));
   };
 
   return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Staff & leaders'), !err && h('button', { class: 'btn', onclick: () => form() }, icon('plus', { size: 15 }), 'Add account')),
     err && h('p', { class: 'err' }, err),
-    h('div', { class: 'card' }, list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Login', 'Role', 'Ministry', 'Status'].map((t) => h('th', {}, t)))),
-      h('tbody', {}, list.map((u) => h('tr', { class: u.role === 'owner' ? '' : 'click', onclick: u.role === 'owner' ? null : () => form(u) }, h('td', {}, h('b', {}, u.name)), h('td', {}, u.email), h('td', {}, roleLabel(u.role)),
-        h('td', {}, (u.ministry_ids ?? []).map((i) => mName[i]).filter(Boolean).join(', ')), h('td', {}, u.active ? 'Active' : h('span', { class: 'pill bad' }, 'Deactivated')))))) : empty('No accounts.')),
+    h('div', { class: 'card' }, list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Login', 'Role', 'Ministry', 'Status', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, list.map((u) => h('tr', {}, h('td', {}, h('b', {}, u.name)), h('td', {}, u.email), h('td', {}, roleLabel(u.role)),
+        h('td', {}, (u.ministry_ids ?? []).map((i) => mName[i]).filter(Boolean).join(', ')),
+        h('td', {}, u.active ? h('span', { class: 'pill good' }, 'Active') : h('span', { class: 'pill bad' }, 'Switched off')),
+        h('td', { class: 'staff-actions-cell' }, rowActions(u)))))) : empty('No accounts.')),
     h('div', { class: 'card' }, h('b', {}, 'Roles'), h('ul', { class: 'plain' }, [['owner', 'Everything, including staff logins, church settings, backups and the recovery code'], ...Object.entries(ROLE_HELP)].map(([k, v]) => h('li', {}, h('b', {}, roleLabel(k)), ` — ${v}`)))));
 }
 
