@@ -11,6 +11,9 @@ export const BRANDS = [
   { id: 'navy', name: 'Navy & gold', swatch: ['#0a1530', '#1E3A8A', '#E8B949'] },
   { id: 'wine', name: 'Wine & champagne', swatch: ['#3b0714', '#9F1239', '#F3D29B'] },
   { id: 'brown', name: 'Brown & sand', swatch: ['#2b1a0e', '#8B5E34', '#EBC98E'] },
+  { id: 'graphite', name: 'Graphite & lime', swatch: ['#0a0a0b', '#18181B', '#C6F432'] },
+  { id: 'sunset', name: 'Sunset & violet', swatch: ['#431407', '#EA580C', '#7C6CF2'] },
+  { id: 'forest', name: 'Forest & mint', swatch: ['#052e16', '#15803D', '#86EFAC'] },
 ];
 export const DEFAULT_BRAND = 'teal';
 const KEY = 'brand';

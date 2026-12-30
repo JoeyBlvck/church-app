@@ -354,6 +354,47 @@ export const empty = (msg) => h('p', { class: 'empty' }, msg);
 // A small hand-rolled-SVG ring with a percentage in the middle and a label underneath —
 // same technique as donutChart/barChart above (plain <circle> stroke-dasharray arcs, colored
 // from the app's CSS custom properties). Used for the dashboard's one-ring-per-status row.
+// A ring split into coloured parts (e.g. men / women / children), with the total in the middle and a
+// legend beside it. segments: [{ label, value, color }]. Parts with no one in them are left out of the
+// ring but still listed, so the legend always reads the same.
+export function segmentDonut(segments, { size = 132, thickness = 18, centerLabel = 'Total' } = {}) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const total = segments.reduce((n, s) => n + (s.value || 0), 0);
+  const r = (size - thickness) / 2, c = 2 * Math.PI * r, cx = size / 2, cy = size / 2;
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`); svg.setAttribute('class', 'chart donut'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', segments.map((s) => `${s.label} ${s.value}`).join(', '));
+  const add = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.append(e); return e; };
+  add('circle', { cx, cy, r, fill: 'none', stroke: 'var(--pill)', 'stroke-width': thickness });
+  let offset = 0;
+  const gap = segments.filter((s) => s.value).length > 1 ? 2 : 0; // a hairline gap between parts
+  for (const s of segments) {
+    if (!s.value || !total) continue;
+    const len = (s.value / total) * c;
+    add('circle', { cx, cy, r, fill: 'none', stroke: s.color, 'stroke-width': thickness,
+      'stroke-dasharray': `${Math.max(0, len - gap)} ${c - Math.max(0, len - gap)}`, 'stroke-dashoffset': -offset, transform: `rotate(-90 ${cx} ${cy})` });
+    offset += len;
+  }
+  add('text', { x: cx, y: cy + 2, 'text-anchor': 'middle', class: 'val', style: 'font-size:22px;font-weight:750' }, String(total));
+  add('text', { x: cx, y: cy + 19, 'text-anchor': 'middle', class: 'lab' }, centerLabel);
+  return h('div', { class: 'donut-wrap' }, svg,
+    h('ul', { class: 'donut-legend' }, segments.map((s) => h('li', {}, h('i', { style: `background:${s.color}` }), h('span', {}, s.label),
+      h('b', {}, s.value), h('em', {}, total ? `${Math.round((s.value / total) * 100)}%` : '0%')))));
+}
+
+// Men / women / children (under 18 by birthday) / gender not recorded, from the member list.
+export function genderSplit(members, todayStr) {
+  const adultCut = `${Number(todayStr.slice(0, 4)) - 18}${todayStr.slice(4)}`; // born after this date = under 18
+  const isChild = (m) => m.birthday && m.birthday > adultCut;
+  const g = (m) => String(m.gender ?? '').toLowerCase();
+  return [
+    { label: 'Men', value: members.filter((m) => !isChild(m) && g(m) === 'male').length, color: 'var(--tone-blue)' },
+    { label: 'Women', value: members.filter((m) => !isChild(m) && g(m) === 'female').length, color: 'var(--tone-purple)' },
+    { label: 'Children', value: members.filter(isChild).length, color: 'var(--tone-orange)' },
+    { label: 'Not recorded', value: members.filter((m) => !isChild(m) && !['male', 'female'].includes(g(m))).length, color: 'var(--mute)' },
+  ];
+}
+
 export function ringStat(percent, label, color = 'var(--primary)', { size = 76, thickness = 8 } = {}) {
   const ns = 'http://www.w3.org/2000/svg';
   const r = (size - thickness) / 2, c = 2 * Math.PI * r, cx = size / 2, cy = size / 2;

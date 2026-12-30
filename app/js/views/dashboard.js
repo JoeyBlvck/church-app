@@ -1,14 +1,19 @@
 import { h, byName, sum, money, today, fmtDate, monthKey, barChart, ringStat, relTime, empty, attendanceCount, signedAmount,
-  nextOccurrence, daysUntil, countdownLabel, fitLogoToBackground, dateKey } from '../ui.js';
+  nextOccurrence, daysUntil, countdownLabel, fitLogoToBackground, dateKey, avatar, segmentDonut, genderSplit } from '../ui.js';
 import { icon } from '../icons.js';
 import { STATUSES } from './members.js';
+import { DAY_NAMES, parseClockMinutes, serviceStartFor } from '../importers.js';
+import { isLocalEdition } from '../config.js';
 
 export async function dashboardView({ repo, user, ministries, members, go, quick, tabs = [] }) {
   const role = user.role;
   const wantsFinance = ['owner', 'admin', 'treasurer'].includes(role);
   const wantsPeople = role !== 'treasurer';
-  const [tx, att, updates, messages, programmesRaw, churchName, settingsList] = await Promise.all([wantsFinance ? repo.list('transactions') : [], wantsPeople ? repo.list('attendance') : [],
-    wantsPeople ? repo.list('ministryUpdates') : [], wantsPeople ? repo.list('messages') : [], repo.list('programmes'), repo.churchName(), repo.list('settings')]);
+  const canManage = ['owner', 'admin'].includes(role);
+  const [tx, att, updates, messages, programmesRaw, churchName, settingsList, funds, regs, backupInfo] = await Promise.all([wantsFinance ? repo.list('transactions') : [], wantsPeople ? repo.list('attendance') : [],
+    wantsPeople ? repo.list('ministryUpdates') : [], wantsPeople ? repo.list('messages') : [], repo.list('programmes'), repo.churchName(), repo.list('settings'),
+    wantsFinance ? repo.list('funds') : [], wantsPeople ? repo.list('registrations') : [],
+    isLocalEdition && canManage ? repo.backupStatus().catch(() => null) : null]);
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const month = monthKey(today());
   // whichever programmes (Harvest, Convention, Watch Night…) fall within the next two
@@ -62,6 +67,132 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     ...att.map((a) => ({ date: a.date, at: 0, ic: 'attendance', text: `${a.service}${a.ministryId ? '' : ' (whole church)'} — ${attendanceCount(a)} present` })),
   ].sort((x, y) => y.date.localeCompare(x.date) || y.at - x.at).slice(0, 5);
 
+  const todayStr = today();
+  const now = new Date();
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const firstNames = (list, n = 2) => { const names = list.slice(0, n).map((m) => m.name.split(' ')[0]); return list.length > n ? `${names.join(', ')} and ${list.length - n} more` : names.join(' and '); };
+
+  // ---- Today strip: what is on today, in time order, with "Now" on the one happening.
+  // Sunday is the main service; any other day lists the ministries that meet that day (their own
+  // meeting time, or the day's start time from Settings), plus programmes falling today.
+  const dayName = DAY_NAMES[now.getDay()];
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const timeOf = (t) => (t ? parseClockMinutes(t) : null);
+  const meetDays = (m) => (m.meetDays?.length ? m.meetDays : m.meetDay ? [m.meetDay] : []);
+  const happeningOn = (date) => {
+    const day = DAY_NAMES[date.getDay()], key = dateKey(date);
+    const items = [];
+    if (day === 'Sunday') items.push({ name: 'Sunday service', time: serviceStartFor(key, cs.serviceTimes), ministryId: undefined, tab: 'attendance' });
+    for (const m of ministries.filter((x) => meetDays(x).includes(day)).sort(byName))
+      items.push({ name: `${m.name} meeting`, time: m.meetTime || serviceStartFor(key, cs.serviceTimes), ministryId: m.id, tab: 'attendance' });
+    for (const p of programmesRaw) if (dateKey(nextOccurrence(p.date, p.recurring)) === key) items.push({ name: p.name, time: null, programme: true, tab: 'programmes' });
+    return items.sort((a, b) => (timeOf(a.time) ?? 9999) - (timeOf(b.time) ?? 9999));
+  };
+  const todayItems = wantsPeople ? happeningOn(now) : [];
+  for (const it of todayItems) {
+    const rec = !it.programme && att.find((a) => a.date === todayStr && (it.ministryId ? a.ministryId === it.ministryId : !a.ministryId));
+    it.count = rec ? attendanceCount(rec) : null;
+    const start = timeOf(it.time);
+    it.state = start == null ? 'today' : nowMin > start + 150 ? 'done' : nowMin >= start - 20 ? 'now' : 'later';
+  }
+  const nextIdx = todayItems.findIndex((it) => it.state === 'later');
+  let comingUp = null;
+  if (wantsPeople && !todayItems.length) for (let i = 1; i <= 7 && !comingUp; i++) {
+    const d = new Date(now); d.setDate(d.getDate() + i);
+    const first = happeningOn(d)[0];
+    if (first) comingUp = { ...first, when: i === 1 ? 'tomorrow' : DAY_NAMES[d.getDay()] };
+  }
+  const fmtTime = (t) => { const m = timeOf(t); if (m == null) return ''; const hh = Math.floor(m / 60), mm = Math.round(m % 60); return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`; };
+  const todayStrip = wantsPeople && h('div', { class: 'today-strip' },
+    h('div', { class: 'today-label' }, h('b', {}, 'Today'), h('span', {}, now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))),
+    h('div', { class: 'today-items' }, todayItems.length
+      ? todayItems.map((it, i) => h('button', { type: 'button', class: `today-item ${it.state} ${i === nextIdx ? 'next' : ''}`, onclick: () => go(it.tab) },
+          icon(it.programme ? 'calendar' : 'attendance', { size: 15 }),
+          h('span', { class: 'today-name' }, it.name, it.time && h('em', {}, fmtTime(it.time))),
+          it.state === 'now' ? h('span', { class: 'today-badge now' }, 'Now')
+            : it.count != null ? h('span', { class: 'today-badge done' }, `${it.count} present`)
+            : i === nextIdx ? h('span', { class: 'today-badge' }, 'Next') : null))
+      : h('span', { class: 'today-empty' }, comingUp ? `Nothing on today. Next: ${comingUp.name}, ${comingUp.when}${comingUp.time ? ` at ${fmtTime(comingUp.time)}` : ''}.` : 'Nothing on the calendar this week.')),
+    h('button', { type: 'button', class: 'today-go', title: 'Open Attendance', 'aria-label': 'Open Attendance', onclick: () => go('attendance') }, '›'));
+
+  // ---- Needs attention: up to four cards, each one job with a button that goes straight to it.
+  const attention = [];
+  if (backupInfo) {
+    const driveDays = backupInfo.lastOnDrive ? Math.floor((Date.now() - backupInfo.lastOnDrive) / 86_400_000) : null;
+    if (!backupInfo.extraDir) attention.push({ tone: 'bad', ic: 'download', cat: 'Backups', title: 'No USB backup yet', text: 'If this computer breaks, the records go with it. Turn on backups to a USB drive.', act: 'Set up USB backup', run: () => quick('settings', 'reveal:backup-card') });
+    else if (driveDays === null || driveDays >= 7) attention.push({ tone: 'bad', ic: 'download', cat: 'Backups', title: driveDays === null ? 'USB drive has no backup' : `USB backup is ${driveDays} days old`, text: 'Plug in the USB drive and press Back up now.', act: 'Open backups', run: () => quick('settings', 'reveal:backup-card') });
+  }
+  if (wantsPeople && absent.length) attention.push({ tone: 'warn', ic: 'attendance', cat: 'Attendance', title: `${plural(absent.length, 'member')} missed 3 services`, text: `${firstNames(absent)} ${absent.length === 1 ? 'has' : 'have'} not been seen in the last 3 Sunday services.`, act: 'See who', run: () => go('members') });
+  if (wantsPeople && visitors.length) attention.push({ tone: 'blue', ic: 'members', cat: 'Visitors', title: `${plural(visitors.length, 'visitor')} to follow up`, text: `${firstNames(visitors)} — call or visit and invite them back.`, act: 'Open visitors', run: () => go('members') });
+  const usesDevice = members.some((m) => m.deviceUserId);
+  const noDeviceId = usesDevice ? members.filter((m) => !m.deviceUserId && !['inactive', 'deceased'].includes(m.status)) : [];
+  if (wantsPeople && noDeviceId.length) attention.push({ tone: 'purple', ic: 'attendance', cat: 'Clock-in device', title: `${plural(noDeviceId.length, 'member')} without a clock-in ID`, text: 'Their scans on the device are not counted until their member record has the device number.', act: 'Add IDs', run: () => go('members') });
+  const noMeetDay = usesDevice ? ministries.filter((m) => !meetDays(m).length) : [];
+  if (wantsPeople && noMeetDay.length) attention.push({ tone: 'purple', ic: 'church', cat: 'Ministries', title: `${plural(noMeetDay.length, 'ministry', 'ministries')} with no meeting day`, text: `${noMeetDay.slice(0, 2).map((m) => m.name).join(', ')} — clock-in scans for their meetings are skipped.`, act: 'Set meeting days', run: () => go('ministries') });
+  const bdToday = members.filter((m) => m.birthday && m.birthday.slice(5) === todayStr.slice(5));
+  if (wantsPeople && bdToday.length) attention.push({ tone: 'blue', ic: 'gift', cat: 'Birthdays', title: `${plural(bdToday.length, 'birthday')} today`, text: `${firstNames(bdToday, 3)} — send a greeting.`, act: 'See members', run: () => go('members') });
+  const attentionRow = (wantsPeople || backupInfo) && h('div', { class: 'attention' },
+    h('div', { class: 'attention-head' }, h('b', {}, 'Needs attention'), attention.length > 4 && h('span', { class: 'hint' }, `${attention.length - 4} more in the bell above`)),
+    attention.length
+      ? h('div', { class: 'attention-cards' }, attention.slice(0, 4).map((a) => h('div', { class: `attention-card ${a.tone}` },
+          h('div', { class: 'attention-top' }, h('span', { class: 'attention-ico' }, icon(a.ic, { size: 16 })), h('span', { class: 'attention-cat' }, a.cat)),
+          h('b', { class: 'attention-title' }, a.title), h('p', {}, a.text),
+          h('div', { class: 'attention-foot' }, h('button', { type: 'button', class: 'btn sm', onclick: a.run }, a.act)))))
+      : h('div', { class: 'attention-clear' }, icon('attendance', { size: 18 }), 'All caught up — nothing needs attention right now.'));
+
+  // ---- Suggestions: plain tips worked out from the church's own records (no internet, no AI).
+  const tips = [];
+  const thisMo = monthKey(todayStr);
+  const prevMoDate = new Date(now); prevMoDate.setDate(1); prevMoDate.setMonth(prevMoDate.getMonth() - 1);
+  const prevMo = dateKey(prevMoDate).slice(0, 7);
+  const avgOf = (list) => (list.length ? sum(list, attendanceCount) / list.length : null);
+  const avgThis = avgOf(church.filter((a) => a.date.startsWith(thisMo))), avgPrev = avgOf(church.filter((a) => a.date.startsWith(prevMo)));
+  if (avgThis != null && avgPrev) {
+    const pct = Math.round(((avgThis - avgPrev) / avgPrev) * 100);
+    if (Math.abs(pct) >= 3) tips.push({ title: `Sunday attendance is ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on last month`, text: `Around ${Math.round(avgThis)} a service this month, against ${Math.round(avgPrev)} last month.${pct < 0 ? ' Worth a word at the next service.' : ''}`, tab: 'attendance' });
+  }
+  const longGone = absent.filter((m) => m.phone);
+  if (longGone.length) tips.push({ title: `Give ${firstNames(longGone)} a call`, text: `${longGone.length === 1 ? 'They have' : 'They have each'} missed the last 3 services. A call this week can bring them back.`, tab: 'members' });
+  const visitCount = (id) => att.filter((a) => seenIn(a, id)).length;
+  const returning = visitors.filter((m) => visitCount(m.id) >= 2);
+  if (returning.length) tips.push({ title: `${plural(returning.length, 'visitor')} keep${returning.length === 1 ? 's' : ''} coming back`, text: `${firstNames(returning)} came 2 or more times. Invite ${returning.length === 1 ? 'them' : 'them'} to become members.`, tab: 'members' });
+  for (const p of programmesRaw) {
+    const occ = nextOccurrence(p.date, p.recurring), d = daysUntil(occ);
+    if (d < 0 || d > 14) continue;
+    const n = regs.filter((r) => r.programmeId === p.id && r.status !== 'cancelled').length;
+    tips.push({ title: `${p.name} is ${countdownLabel(d).toLowerCase()}`, text: n ? `${plural(n, 'person', 'people')} registered so far. Remind the church at the next service.` : 'No one has registered yet. Announce it and open registrations.', tab: 'programmes' });
+    break;
+  }
+  if (wantsFinance) {
+    const givenThis = sum(income(tx).filter((t) => t.date.startsWith(thisMo) && !t.reverses), signedAmount);
+    const givenPrev = sum(income(tx).filter((t) => t.date.startsWith(prevMo) && !t.reverses), signedAmount);
+    if (givenPrev > 0) tips.push({ title: `Giving so far is ${Math.round((givenThis / givenPrev) * 100)}% of last month`, text: `${money(givenThis)} this month, against ${money(givenPrev)} for the whole of last month.`, tab: 'finance' });
+    const fund = funds.filter((f) => f.goal).map((f) => ({ f, raised: sum(tx.filter((t) => t.fundId === f.id), signedAmount) })).sort((a, b) => a.raised / a.f.goal - b.raised / b.f.goal)[0];
+    if (fund) tips.push({ title: `${fund.f.name} is at ${Math.max(0, Math.round((fund.raised / fund.f.goal) * 100))}% of its goal`, text: `${money(fund.raised)} raised of ${money(fund.f.goal)}. ${money(Math.max(0, fund.f.goal - fund.raised))} still to go.`, tab: 'finance' });
+  }
+  const noPhone = members.filter((m) => !m.phone && m.status !== 'deceased');
+  if (wantsPeople && noPhone.length >= 3) tips.push({ title: `${plural(noPhone.length, 'member')} have no phone number`, text: 'Add their numbers so the church can reach them.', tab: 'members' });
+  const tipsCard = tips.length > 0 && h('div', { class: 'card tips-card' },
+    h('div', { class: 'tips-head' }, h('span', { class: 'tips-ico' }, icon('reports', { size: 16 })), h('b', {}, 'Suggestions'), h('span', { class: 'tips-sub' }, 'From your church records')),
+    h('div', { class: 'tips-list' }, tips.slice(0, 4).map((t) => h('button', { type: 'button', class: 'tip', onclick: () => go(t.tab) },
+      h('div', {}, h('b', {}, t.title), h('span', {}, t.text)), h('span', { class: 'tip-chev', 'aria-hidden': 'true' }, '›')))));
+
+  // ---- Faithful attenders: who came to the most Sunday services this year.
+  const year = todayStr.slice(0, 4);
+  const sundaysThisYear = church.filter((a) => a.date.startsWith(year));
+  const faithful = sundaysThisYear.length >= 3 ? members.filter((m) => !['deceased'].includes(m.status))
+    .map((m) => { const came = sundaysThisYear.filter((a) => seenIn(a, m.id)); return { m, n: came.length, late: came.filter((a) => a.lateIds?.includes(m.id)).length }; })
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.late - b.late || a.m.name.localeCompare(b.m.name)).slice(0, 5) : [];
+  const faithfulCard = wantsPeople && h('div', { class: 'card faithful-card' },
+    h('div', { class: 'faithful-head' }, h('b', {}, 'Faithful attenders'), h('span', { class: 'hint' }, `Sunday services in ${year}`)),
+    faithful.length ? h('ol', { class: 'faithful-list' }, faithful.map(({ m, n, late }, i) => h('li', {},
+      h('span', { class: `faithful-rank r${i + 1}` }, i + 1), avatar(m.name, m.photo, 36),
+      h('div', { class: 'faithful-who' }, h('b', {}, m.name), h('div', { class: 'meter' }, h('i', { style: `width:${Math.round((n / sundaysThisYear.length) * 100)}%` }))),
+      h('div', { class: 'faithful-score' }, h('b', {}, `${n}/${sundaysThisYear.length}`), h('span', {}, late ? `${late} late` : 'never late')))))
+      : empty('Shows once 3 Sunday services are recorded this year.'));
+
+  const genderCard = wantsPeople && members.length > 0 && h('div', { class: 'card' }, h('b', {}, 'Men, women & children'), segmentDonut(genderSplit(members, todayStr), { centerLabel: 'members' }));
+
   // ---- hero card: a dark navy gradient card up top (church identity + a few headline
   // numbers), in the spirit of the account-summary card on HotspotHub's own dashboard — same
   // "one dark card with your name and stats on it" feeling, different content and layout.
@@ -100,6 +231,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
           h('div', { class: 'dash-hero-name' }, churchName || 'Your church'),
           h('div', { class: 'dash-hero-tagline' }, `${greeting}, ${firstName} 👋${cs.motto ? ` · ${cs.motto}` : ''}`))),
       h('div', { class: 'dash-hero-stats' }, heroStats.map((s) => h('div', { class: 'dash-hero-stat' }, h('b', {}, s.v), h('span', {}, s.l))))),
+    todayStrip,
     // Quick actions: the jobs staff do most, one click from Home. Only the ones this login's screens
     // allow (a treasurer sees Record giving, a secretary no money button, and so on).
     (() => {
@@ -126,11 +258,14 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
       role !== 'treasurer' && tile('church', ministries.length, 'Active ministries', 'ministries'),
       wantsPeople && tile('attendance', weekAttendance, "This week's attendance", 'attendance'),
       wantsFinance && tile('finance', money(sum(income(tx).filter((t) => t.date.startsWith(month)), signedAmount)), "This month's giving", 'finance')),
+    attentionRow,
+    (tipsCard || faithfulCard) && h('div', { class: 'grid home-pair' }, tipsCard, faithfulCard),
     h('div', { class: 'grid wide' },
       attChart.length > 1 && h('div', { class: 'card' }, h('b', {}, 'Attendance trend'), barChart(attChart)),
       wantsFinance && h('div', { class: 'card' }, h('b', {}, 'Giving by month'), barChart(giveChart, { format: (v) => (v >= 1000 ? Math.round(v / 1000) + 'k' : Math.round(v)) })),
       wantsPeople && statusTotal > 0 && h('div', { class: 'card' }, h('b', {}, 'Members by status'),
         h('div', { class: 'ring-row' }, statusCounts.map((s, i) => ringStat(statusTotal ? (s.value / statusTotal) * 100 : 0, s.label, RING_COLORS[i % RING_COLORS.length])))),
+      genderCard,
       wantsPeople && activity.length > 0 && h('div', { class: 'card' }, h('b', {}, 'Recent activity'),
         h('ul', { class: 'feed-list' }, activity.map((a) => h('li', {}, h('span', { class: 'fi-ico' }, icon(a.ic, { size: 15 })),
           h('div', { class: 'fi-body' }, a.text, h('time', {}, relTime(a.date))))))) ),

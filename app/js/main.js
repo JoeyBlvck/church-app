@@ -362,7 +362,9 @@ async function renderScreen() {
     go: (t, ministryId) => { if (ministryId !== undefined) pendingMinistryId = ministryId; setTab(t); render(); },
     // Home's quick actions: open a screen and start its main job straight away (the element marked
     // data-quick="<key>" on that screen: a button is pressed, a text box gets the cursor).
-    quick: (t, key) => { setTab(t); render().then(() => { const el = document.querySelector(`[data-quick="${key}"]`); if (!el) return; if (el.matches('textarea, input')) el.focus(); else el.click(); }); },
+    quick: (t, key) => { setTab(t); render().then(() => {
+      if (key.startsWith('reveal:')) return revealInSettings(key.slice(7)); // e.g. Home's "Open backups" card
+      const el = document.querySelector(`[data-quick="${key}"]`); if (!el) return; if (el.matches('textarea, input')) el.focus(); else el.click(); }); },
     tabs,
     initialQuery: tab === 'members' ? pendingMemberQuery : '', initialMinistryId: (tab === 'attendance' || tab === 'finance') ? pendingMinistryId : '' };
   pendingMemberQuery = ''; pendingMinistryId = '';
@@ -452,7 +454,11 @@ async function renderScreen() {
     h('nav', {}, h('div', { class: 'brand' }, brandMark,
         h('h1', {}, 'The Church', h('span', {}, 'Flow'), h('small', {}, churchSettings.motto || 'Church management'))),
       h('div', { class: 'navlinks' }, navItems),
-      h('button', { class: 'signout', onclick: signOut }, h('span', { class: 'ico' }, icon('signout')), h('span', {}, 'Sign out'))),
+      // Your name card at the foot of the menu: photo, name and role (opens your profile), with sign-out beside it.
+      h('div', { class: 'nav-me' },
+        h('button', { type: 'button', class: 'nav-me-who', title: 'My profile', onclick: () => openSettingsAt('my-profile') },
+          avatar(user.name, user.photo, 36), h('span', { class: 'nav-me-text' }, h('b', {}, user.name), h('small', {}, user.role))),
+        h('button', { type: 'button', class: 'nav-me-out', title: 'Sign out', 'aria-label': 'Sign out', onclick: signOut }, icon('signout', { size: 18 })))),
     h('main', {}, h('div', { class: 'bar top' }, topBar), h('div', { class: quietRedraw ? '' : 'view-enter' }, view)),
     mobileTabbar,
     isLocalEdition && await desktopStatusBar(user, pending)));

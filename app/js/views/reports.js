@@ -1,4 +1,4 @@
-import { h, field, val, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader } from '../ui.js';
+import { h, field, val, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader, segmentDonut, genderSplit } from '../ui.js';
 import { icon } from '../icons.js';
 import { STATUSES } from './members.js';
 import { dayNameFor } from '../importers.js';
@@ -75,6 +75,7 @@ export async function reportsView({ repo, user, ministries, members, households 
     user.role !== 'treasurer' && section('At a glance'),
     user.role !== 'treasurer' && h('div', { class: 'grid wide noprint' },
       h('div', { class: 'card' }, h('b', {}, 'Membership'), h('table', {}, h('tbody', {}, byStatus.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))), h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', {}, h('b', {}, members.length)))))),
+      members.length > 0 && h('div', { class: 'card' }, h('b', {}, 'Men, women & children'), segmentDonut(genderSplit(members, today()), { centerLabel: 'members' })),
       h('div', { class: 'card' }, h('b', {}, 'Members per ministry'), byMinistry.length ? h('table', {}, h('tbody', {}, byMinistry.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))))) : empty('No ministries.')),
       h('div', { class: 'card' }, h('b', {}, 'Average attendance by month'), monthsAtt.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Month', 'Services', 'Average'].map((t) => h('th', {}, t)))), h('tbody', {}, monthsAtt.map((r) => h('tr', {}, r.map((c) => h('td', {}, c)))))) : empty('No church-wide attendance yet.'))));
 }
