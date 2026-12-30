@@ -1235,3 +1235,7 @@ html.desktop .nav-me-who, html.desktop .nav-me-out { cursor:default; }
 .staff-actions-cell { text-align:right; white-space:nowrap; }
 .btn.staff-del { color:var(--bad); }
 .btn.staff-del:hover { background:var(--bad-bg); border-color:color-mix(in srgb, var(--bad) 35%, var(--line)); }
+
+.faithful-title { display:flex; align-items:center; gap:10px; }
+.faithful-ico { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--accent); color:var(--accent-ink); }
+.card-title-ico { display:flex; align-items:center; gap:8px; } .card-title-ico svg { color:var(--primary); flex-shrink:0; }

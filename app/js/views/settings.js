@@ -195,7 +195,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
     }
     const extraLine = h('p', { class: 'hint' });
     refresh();
-    return h('div', { class: 'card', id: 'clockin-card' }, h('b', {}, 'Clock-in device'),
+    return h('div', { class: 'card', id: 'clockin-card' }, h('b', { class: 'card-title-ico' }, icon('fingerprint', { size: 17 }), 'Clock-in device'),
       h('p', { class: 'hint' }, 'The church computer and the clock-in device only need to be on the same network (Wi-Fi or cable). This computer then collects attendance from the device by itself every 30 seconds, and marks people late using the service times above. No internet and no USB stick needed. Each member needs their "Clock-in device ID" set to match their number on the device.'),
       statusLine, extraLine, form);
   }
@@ -371,7 +371,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
         await repo.resync(); toast('Restored. Your records are back as of that backup.'); rerender();
       } catch (e) { toast(e.message, 'err'); }
     };
-    return h('div', { class: 'card' }, h('b', {}, 'Backups — protect your records'),
+    return h('div', { class: 'card' }, h('b', { class: 'card-title-ico' }, icon('shield', { size: 17 }), 'Backups — protect your records'),
       h('p', { class: 'hint' }, 'All of your church\'s records are kept on this computer only. A backup is a dated copy of everything. One is made automatically every day while the app is open — keep a second copy on a USB drive so a broken computer never means lost records.'),
       h('p', {}, lastOk ? `Last backup: ${when(lastOk.modified)}` : 'No backup yet.'),
       (stale || problems.length > 0) && h('p', { class: 'err', role: 'alert' }, problems.length
@@ -468,7 +468,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
         h('button', { class: 'btn ghost', onclick: async () => download(`church-backup-${today()}.json`, await repo.backup(), 'application/json') }, icon('download', { size: 15 }), 'Download backup (JSON)'),
         h('button', { class: 'btn ghost', onclick: async () => { if (!isLocalEdition && !navigator.onLine) return toast('You need to be online.', 'err');
           if (await confirmDialog('Re-download all data from the server? Use this if something looks out of date.', 'Re-download')) { try { await repo.resync(); toast('Data refreshed'); rerender(); } catch (e) { toast(e.message, 'err'); } } } }, icon('sync', { size: 15 }), 'Re-download data'))),
-    !isLocalEdition && h('div', { class: 'card' }, h('b', {}, 'Clock-in device'),
+    !isLocalEdition && h('div', { class: 'card' }, h('b', { class: 'card-title-ico' }, icon('fingerprint', { size: 17 }), 'Clock-in device'),
       h('p', { class: 'hint' }, 'Pull the list of people already enrolled on the Hikvision face/fingerprint clock-in terminal, as a spreadsheet you can open in Excel — review and fill in the rest (phone, status, household…), then upload it under Members → "Upload member spreadsheet" to actually create or update those member records. This only works when this app is running on a computer on the same network as the device (see README, "Hikvision clock-in integration").'),
       h('p', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: async (e) => {
         const btn = e.currentTarget; btn.disabled = true;

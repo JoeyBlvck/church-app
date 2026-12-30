@@ -119,18 +119,18 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   const attention = [];
   if (backupInfo) {
     const driveDays = backupInfo.lastOnDrive ? Math.floor((Date.now() - backupInfo.lastOnDrive) / 86_400_000) : null;
-    if (!backupInfo.extraDir) attention.push({ tone: 'bad', ic: 'download', cat: 'Backups', title: 'No USB backup yet', text: 'If this computer breaks, the records go with it. Turn on backups to a USB drive.', act: 'Set up USB backup', run: () => quick('settings', 'reveal:backup-card') });
-    else if (driveDays === null || driveDays >= 7) attention.push({ tone: 'bad', ic: 'download', cat: 'Backups', title: driveDays === null ? 'USB drive has no backup' : `USB backup is ${driveDays} days old`, text: 'Plug in the USB drive and press Back up now.', act: 'Open backups', run: () => quick('settings', 'reveal:backup-card') });
+    if (!backupInfo.extraDir) attention.push({ tone: 'bad', ic: 'shield', cat: 'Backups', title: 'No USB backup yet', text: 'If this computer breaks, the records go with it. Turn on backups to a USB drive.', act: 'Set up USB backup', run: () => quick('settings', 'reveal:backup-card') });
+    else if (driveDays === null || driveDays >= 7) attention.push({ tone: 'bad', ic: 'shield', cat: 'Backups', title: driveDays === null ? 'USB drive has no backup' : `USB backup is ${driveDays} days old`, text: 'Plug in the USB drive and press Back up now.', act: 'Open backups', run: () => quick('settings', 'reveal:backup-card') });
   }
   if (wantsPeople && absent.length) attention.push({ tone: 'warn', ic: 'attendance', cat: 'Attendance', title: `${plural(absent.length, 'member')} missed 3 services`, text: `${firstNames(absent)} ${absent.length === 1 ? 'has' : 'have'} not been seen in the last 3 Sunday services.`, act: 'See who', run: () => go('members') });
   if (wantsPeople && visitors.length) attention.push({ tone: 'blue', ic: 'members', cat: 'Visitors', title: `${plural(visitors.length, 'visitor')} to follow up`, text: `${firstNames(visitors)} — call or visit and invite them back.`, act: 'Open visitors', run: () => go('members') });
   const usesDevice = members.some((m) => m.deviceUserId);
   const noDeviceId = usesDevice ? members.filter((m) => !m.deviceUserId && !['inactive', 'deceased'].includes(m.status)) : [];
-  if (wantsPeople && noDeviceId.length) attention.push({ tone: 'purple', ic: 'attendance', cat: 'Clock-in device', title: `${plural(noDeviceId.length, 'member')} without a clock-in ID`, text: 'Their scans on the device are not counted until their member record has the device number.', act: 'Add IDs', run: () => go('members') });
+  if (wantsPeople && noDeviceId.length) attention.push({ tone: 'purple', ic: 'fingerprint', cat: 'Clock-in device', title: `${plural(noDeviceId.length, 'member')} without a clock-in ID`, text: 'Their scans on the device are not counted until their member record has the device number.', act: 'Add IDs', run: () => go('members') });
   const noMeetDay = usesDevice ? ministries.filter((m) => !meetDays(m).length) : [];
   if (wantsPeople && noMeetDay.length) attention.push({ tone: 'purple', ic: 'church', cat: 'Ministries', title: `${plural(noMeetDay.length, 'ministry', 'ministries')} with no meeting day`, text: `${noMeetDay.slice(0, 2).map((m) => m.name).join(', ')} — clock-in scans for their meetings are skipped.`, act: 'Set meeting days', run: () => go('ministries') });
   const bdToday = members.filter((m) => m.birthday && m.birthday.slice(5) === todayStr.slice(5));
-  if (wantsPeople && bdToday.length) attention.push({ tone: 'blue', ic: 'gift', cat: 'Birthdays', title: `${plural(bdToday.length, 'birthday')} today`, text: `${firstNames(bdToday, 3)} — send a greeting.`, act: 'See members', run: () => go('members') });
+  if (wantsPeople && bdToday.length) attention.push({ tone: 'blue', ic: 'cake', cat: 'Birthdays', title: `${plural(bdToday.length, 'birthday')} today`, text: `${firstNames(bdToday, 3)} — send a greeting.`, act: 'See members', run: () => go('members') });
   const attentionRow = (wantsPeople || backupInfo) && h('div', { class: 'attention' },
     h('div', { class: 'attention-head' }, h('b', {}, 'Needs attention'), attention.length > 4 && h('span', { class: 'hint' }, `${attention.length - 4} more in the bell above`)),
     attention.length
@@ -173,7 +173,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   const noPhone = members.filter((m) => !m.phone && m.status !== 'deceased');
   if (wantsPeople && noPhone.length >= 3) tips.push({ title: `${plural(noPhone.length, 'member')} have no phone number`, text: 'Add their numbers so the church can reach them.', tab: 'members' });
   const tipsCard = tips.length > 0 && h('div', { class: 'card tips-card' },
-    h('div', { class: 'tips-head' }, h('span', { class: 'tips-ico' }, icon('reports', { size: 16 })), h('b', {}, 'Suggestions'), h('span', { class: 'tips-sub' }, 'From your church records')),
+    h('div', { class: 'tips-head' }, h('span', { class: 'tips-ico' }, icon('bulb', { size: 17 })), h('b', {}, 'Suggestions'), h('span', { class: 'tips-sub' }, 'From your church records')),
     h('div', { class: 'tips-list' }, tips.slice(0, 4).map((t) => h('button', { type: 'button', class: 'tip', onclick: () => go(t.tab) },
       h('div', {}, h('b', {}, t.title), h('span', {}, t.text)), h('span', { class: 'tip-chev', 'aria-hidden': 'true' }, '›')))));
 
@@ -184,7 +184,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     .map((m) => { const came = sundaysThisYear.filter((a) => seenIn(a, m.id)); return { m, n: came.length, late: came.filter((a) => a.lateIds?.includes(m.id)).length }; })
     .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.late - b.late || a.m.name.localeCompare(b.m.name)).slice(0, 5) : [];
   const faithfulCard = wantsPeople && h('div', { class: 'card faithful-card' },
-    h('div', { class: 'faithful-head' }, h('b', {}, 'Faithful attenders'), h('span', { class: 'hint' }, `Sunday services in ${year}`)),
+    h('div', { class: 'faithful-head' }, h('b', { class: 'faithful-title' }, h('span', { class: 'faithful-ico' }, icon('trophy', { size: 16 })), 'Faithful attenders'), h('span', { class: 'hint' }, `Sunday services in ${year}`)),
     faithful.length ? h('ol', { class: 'faithful-list' }, faithful.map(({ m, n, late }, i) => h('li', {},
       h('span', { class: `faithful-rank r${i + 1}` }, i + 1), avatar(m.name, m.photo, 36),
       h('div', { class: 'faithful-who' }, h('b', {}, m.name), h('div', { class: 'meter' }, h('i', { style: `width:${Math.round((n / sundaysThisYear.length) * 100)}%` }))),
@@ -237,8 +237,8 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     (() => {
       const acts = [
         ['attendance', 'take-attendance', 'attendance', 'Take attendance', 'Mark who came today'],
-        ['finance', 'record-giving', 'finance', 'Record giving', 'Tithes, offerings, expenses'],
-        ['members', 'add-member', 'members', 'Add member', 'New member or visitor'],
+        ['finance', 'record-giving', 'coins', 'Record giving', 'Tithes, offerings, expenses'],
+        ['members', 'add-member', 'userPlus', 'Add member', 'New member or visitor'],
         ['announcements', 'post-notice', 'notices', 'Post notice', 'For staff and leaders'],
       ].filter(([t]) => tabs.includes(t));
       return acts.length > 0 && quick && h('div', { class: 'quick-actions' }, acts.map(([t, key, ic, label, sub]) =>

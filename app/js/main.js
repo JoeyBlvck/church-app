@@ -260,7 +260,7 @@ function buildNotifications({ user, members, attendance, programmes, pledges, tx
   if (user.role !== 'treasurer') { // treasurer's tabs have no Members/Attendance/Programmes to point at anyway
     const todayMD = today().slice(5); // 'MM-DD', for a birthday match regardless of year
     const birthdays = members.filter((m) => m.birthday && m.birthday.slice(5) === todayMD);
-    if (birthdays.length) raw.push({ key: `birthday:${todayMD}`, ic: 'members', text: `🎂 Birthday today: ${birthdays.map((m) => m.name).join(', ')}`, tab: 'members' });
+    if (birthdays.length) raw.push({ key: `birthday:${todayMD}`, ic: 'cake', text: `Birthday today: ${birthdays.map((m) => m.name).join(', ')}`, tab: 'members' });
     const visitors = members.filter((m) => m.status === 'visitor');
     if (visitors.length) raw.push({ key: `visitors:${visitors.map((m) => m.id).sort().join(',')}`, ic: 'members', text: `${visitors.length} visitor${visitors.length === 1 ? '' : 's'} to follow up`, tab: 'members' });
     // Same "missed the last 3 services" rule as the dashboard's own list (dashboard.js) — only
