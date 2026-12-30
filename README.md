@@ -2,6 +2,26 @@
 
 A multi-tenant, local-first church management system: works fully offline on each device and syncs when a connection is available. Built to be sold to many churches.
 
+## Version 1.0 at a glance
+
+The newest pieces, in the words a church would use. Details for each are further down.
+
+| Area | What it does |
+| --- | --- |
+| Offline edition | One Windows PC, no internet. Daily backups to the PC and a USB drive, restore on a new PC from the first screen, a status bar that warns when the USB copy is old. |
+| Clock-in device (Hikvision) | The church PC collects scans from the device over the local network every 30 seconds (Settings → Church → Clock-in device: find, test, status). First scan of the day against the start time in Settings → Service times decides Present or Late (30-minute grace by default). |
+| Roles | Super admin (the account that set the church up), Admin, Secretary, Treasurer, Ministry leader. Names on screen come from one list (`ROLE_LABEL` in `app/js/ui.js`); the stored role for Super admin is still `owner`. |
+| Staff & leaders | Add, edit (name, login email, role, ministry, switched on/off, password) and delete logins. The super admin's login and your own cannot be deleted, and nobody changes their own role. |
+| Home | Today strip (today's services and meetings, with Now / Next), quick actions, colour number boxes, Needs attention cards (backups, absentees, visitors, missing clock-in IDs, ministries with no meeting day, birthdays), Suggestions worked out from the records (no AI, works offline), Faithful attenders, men / women / children ring. |
+| Members | Profile with a coloured header (photo, IDs, tags, counters), details grouped as Personal / Contact / Family / Church, and an Attendance tab. |
+| Ministries | Each opens with the same coloured header (leader, meeting days, members, meetings this month, average attendance). |
+| Programmes | Split view: Upcoming / Previous list with counts, registrants tagged Registered / Attended / Cancelled, Actions menu. |
+| Finance → Accounts & Funds | Summary boxes (total in accounts, held in funds, general money), account list, fund progress bars. |
+| Reports → Print for the church | Birthday list, attendance sign-in sheet, member ID cards. |
+| Look | 10 colour themes per church (Settings → Church → Colour theme; `app/js/brand.js` + `:root[data-brand]` blocks in `app/style.css`), light and dark mode per person, Inter Tight font built in (`app/fonts`, SIL Open Font License), account menu under your name, name card at the foot of the sidebar. |
+
+Tests: `cd server && node --test --test-force-exit test/*.test.js` (116) and `cd app && npm test` (73).
+
 ## What exists today
 
 | Piece | Status |
@@ -35,7 +55,8 @@ A multi-tenant, local-first church management system: works fully offline on eac
 | Member and church-logo photos are capped at 500KB after compression — `compressImage` re-encodes at a lower quality, then a smaller size, until the result fits, rather than trusting one pass (`app/js/ui.js`) | Working |
 | Member status adds **deceased**, alongside the existing member/visitor/new convert/inactive (`STATUSES` in `app/js/views/members.js`, the single source of truth also used by Reports) — shown as a red status pill, selectable on the member edit form, excluded from the attendance roster the same way "inactive" already was, and broken out as its own line in Reports → Membership | Working |
 | Member profile photo can be replaced or removed at any time from the member edit form (the same `photoPicker` used for the church logo) — pick a new picture to overwrite the old one, or use Remove to clear it back to the initials fallback | Working |
-| Desktop installers (Windows/Mac) and phone apps (Android/iOS) | Not built yet — wrapping steps below |
+| Desktop installers: Mac/Windows cloud app and the offline Windows edition (see below) | Built by GitHub Actions |
+| Phone apps (Android/iOS) | Not built yet |
 | Email delivery | Deliberately postponed until the main app is signed off |
 | Subscriptions/billing per church, branches | Roadmap |
 
