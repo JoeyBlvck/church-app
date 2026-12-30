@@ -1109,9 +1109,10 @@ select.reg-pill { cursor:pointer; text-align-last:center; }
 .quick-actions { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
 @media (max-width:1200px) { .quick-actions { grid-template-columns:repeat(2,1fr); } }
 @media (max-width:420px) { .quick-actions { grid-template-columns:1fr; } }
-.quick-action { display:flex; align-items:center; gap:12px; padding:14px 16px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
-  box-shadow:var(--shadow); font:inherit; color:var(--ink); text-align:left; cursor:pointer; transition:border-color .15s, transform .15s, box-shadow .15s; }
-.quick-action:hover, .quick-action:focus-visible { border-color:color-mix(in srgb, var(--section-accent, var(--primary)) 45%, var(--line)); box-shadow:var(--shadow); transform:translateY(-1px); outline:none; }
+.quick-action { display:flex; align-items:center; gap:12px; padding:14px 16px; background:var(--panel); border:0; border-radius:var(--radius);
+  box-shadow:var(--shadow); font:inherit; color:var(--ink); text-align:left; cursor:pointer; transition:transform .15s, box-shadow .15s; }
+/* No outline on these cards, at rest or on hover: only the icon shape fills with colour and the card lifts slightly. */
+.quick-action:hover, .quick-action:focus-visible { box-shadow:var(--shadow); transform:translateY(-1px); outline:none; }
 /* Each quick action has its own colour (tone-* classes, from the church's colour theme): a soft tint of
    it behind the icon, the icon itself in the full colour; on hover the shape fills with the colour. */
 .qa-ico { width:44px; height:44px; border-radius:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0;
