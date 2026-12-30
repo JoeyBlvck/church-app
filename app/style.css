@@ -1,3 +1,9 @@
+/* Inter Tight, built into the app (app/fonts, SIL Open Font License) so the offline church PC shows the
+   same lettering as the web, with no download. latin-ext adds the accented letters. */
+@font-face { font-family:'Inter Tight'; src:url(fonts/inter-tight-latin-wght-normal.woff2) format('woff2'); font-weight:100 900; font-style:normal; font-display:swap;
+  unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family:'Inter Tight'; src:url(fonts/inter-tight-latin-ext-wght-normal.woff2) format('woff2'); font-weight:100 900; font-style:normal; font-display:swap;
+  unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 :root {
   /* Theme pass: the app's original tokens were ported wholesale from the user's other project
      (HotspotHub) — navy sidebar, blue primary, plain opaque cards, four tone-accent colors.
@@ -86,6 +92,32 @@
 :root[data-brand="forest"][data-theme="dark"] { --bg-base:#08140d; --panel:#0f2016; --line:#23402e; --pill:#163a24; }
 :root[data-brand="sunset"] { --hero-glow:#FFE2BF; } /* violet numbers would be hard to read on the orange banner */
 :root[data-brand="graphite"][data-theme="dark"] { --primary:#65a30d; --primary-hover:#4d7c0f; --tone-blue:#a1a1aa; }
+/* Clean white: everything light -- a white banner, white Today strip and Suggestions card with dark
+   text, black for the main colour and blue for the buttons. In dark mode it becomes a calm charcoal set. */
+:root[data-brand="white"] { --primary:#111827; --primary-hover:#000000; --navy:#111827; --navy-hover:#1f2937;
+  --accent:#2563EB; --accent-hover:#1d4ed8; --accent-ink:#ffffff; --hero-text:#111827; --hero-glow:#2563EB;
+  --bg-base:#f5f6f8; --line:#e5e7eb; --pill:#eef2f7;
+  --tone-blue:#2563EB; --tone-teal:#0EA5E9; --tone-purple:#8B5CF6; --tone-orange:#F59E0B;
+  --hero-gradient:linear-gradient(135deg, #ffffff 0%, #ffffff 55%, #eef3fb 100%); }
+:root[data-brand="white"][data-theme="dark"] { --primary:#3b82f6; --primary-hover:#2563eb; --hero-text:#F3F4F6; --hero-glow:#93c5fd;
+  --hero-gradient:linear-gradient(135deg, #0b0f17 0%, #111827 55%, #1e293b 100%);
+  --bg-base:#0b0f17; --panel:#141a24; --line:#2a3342; --pill:#1d2635; }
+:root[data-brand="white"]:not([data-theme="dark"]) .dash-hero { border:1px solid var(--line); box-shadow:var(--shadow); }
+:root[data-brand="white"]:not([data-theme="dark"]) .dash-hero-stat { background:var(--bg-base); border-color:var(--line); box-shadow:none; }
+:root[data-brand="white"]:not([data-theme="dark"]) .dash-hero-name { color:var(--hero-text); }
+:root[data-brand="white"]:not([data-theme="dark"]) .dash-hero-badge.icon { background:var(--pill); border-color:var(--line); color:var(--primary); }
+:root[data-brand="white"]:not([data-theme="dark"]) .dash-hero-watermark { color:color-mix(in srgb, var(--accent) 14%, transparent); }
+:root[data-brand="white"]:not([data-theme="dark"]) .today-strip { background:var(--panel); color:var(--ink); border:1px solid var(--line); box-shadow:var(--shadow); }
+:root[data-brand="white"]:not([data-theme="dark"]) .today-item { background:var(--bg-base); color:var(--ink); }
+:root[data-brand="white"]:not([data-theme="dark"]) .today-item:hover { background:var(--pill); }
+:root[data-brand="white"]:not([data-theme="dark"]) .today-item.now, :root[data-brand="white"]:not([data-theme="dark"]) .today-item.next { background:#111827; color:#fff; }
+:root[data-brand="white"]:not([data-theme="dark"]) .today-item.next .today-badge { background:rgba(255,255,255,.16); color:#fff; }
+:root[data-brand="white"]:not([data-theme="dark"]) .today-badge { background:var(--pill); }
+:root[data-brand="white"]:not([data-theme="dark"]) .today-go { background:var(--bg-base); color:var(--ink); }
+:root[data-brand="white"]:not([data-theme="dark"]) .tips-card { background:var(--panel); color:var(--ink); border:1px solid var(--line); }
+:root[data-brand="white"]:not([data-theme="dark"]) .tip { background:var(--bg-base); color:var(--ink); }
+:root[data-brand="white"]:not([data-theme="dark"]) .tip:hover { background:var(--pill); }
+:root[data-brand="white"]:not([data-theme="dark"]) .tips-sub { color:var(--mute); opacity:1; }
 /* Dark palette — applied only when :root carries data-theme="dark" (set by app/js/theme.js,
    flipped from Settings > Appearance), never automatically from the device's own light/dark
    setting. This used to be a `@media (prefers-color-scheme: dark)` block, which meant the whole
@@ -115,7 +147,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 .view-enter { animation: view-fade-in .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .view-enter { animation: none; } }
 body {
-  margin:0; font:15px/1.48 'Inter',-apple-system,"Segoe UI",system-ui,sans-serif; color:var(--ink);
+  margin:0; font:15px/1.48 'Inter Tight','Inter',-apple-system,"Segoe UI",system-ui,sans-serif; color:var(--ink);
   background:var(--bg-base);
   min-height: 100vh;
   font-feature-settings:'cv05','cv11'; /* Inter's single-story 'a' / 'l' with a tail — closer to the reference */
@@ -934,7 +966,7 @@ ul.plain { list-style:none; margin:8px 0 0; padding:0; } ul.plain li { padding:7
    font, buttons that don't change the cursor, interface text that can't be dragged-selected by
    accident, a status bar along the bottom, quiet scrollbars.
    ===================================================================================== */
-html.desktop body { font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif; font-feature-settings:normal;
+html.desktop body { font-family:'Inter Tight',"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif; font-feature-settings:normal;
   -webkit-user-select:none; user-select:none; cursor:default; overscroll-behavior:none; }
 html.desktop input, html.desktop textarea, html.desktop select, html.desktop table, html.desktop .selectable,
 html.desktop .kv, html.desktop pre, html.desktop .err, html.desktop .modal-body p { -webkit-user-select:text; user-select:text; }

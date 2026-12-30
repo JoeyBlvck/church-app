@@ -14,6 +14,7 @@ export const BRANDS = [
   { id: 'graphite', name: 'Graphite & lime', swatch: ['#0a0a0b', '#18181B', '#C6F432'] },
   { id: 'sunset', name: 'Sunset & violet', swatch: ['#431407', '#EA580C', '#7C6CF2'] },
   { id: 'forest', name: 'Forest & mint', swatch: ['#052e16', '#15803D', '#86EFAC'] },
+  { id: 'white', name: 'Clean white', swatch: ['#ffffff', '#111827', '#2563EB'] },
 ];
 export const DEFAULT_BRAND = 'teal';
 const KEY = 'brand';
