@@ -63,13 +63,13 @@
 :root[data-brand="wine"] { --primary:#9F1239; --primary-hover:#881337; --navy:#3b0714; --navy-hover:#6b0f2a;
   --accent:#F3D29B; --accent-hover:#e8bb73; --accent-ink:#44101f; --hero-text:#FBEAEE;
   --bg-base:#fbf6f7; --line:#f0e2e5; --pill:#fde8ee;
-  --tone-blue:#9F1239; --tone-teal:#BE185D; --tone-purple:#7C3AED; --tone-orange:#C2410C;
+  --tone-blue:#9F1239; --tone-teal:#0E7490; --tone-purple:#7C3AED; --tone-orange:#C2410C;
   --hero-gradient:linear-gradient(135deg, #3b0714 0%, #6b0f2a 38%, #9F1239 72%, #e11d48 100%); }
 :root[data-brand="wine"][data-theme="dark"] { --bg-base:#1d0e13; --panel:#2a151c; --line:#4a2a33; --pill:#3a1622; }
 :root[data-brand="brown"] { --primary:#8B5E34; --primary-hover:#734b27; --navy:#2b1a0e; --navy-hover:#5a3a1f;
   --accent:#EBC98E; --accent-hover:#ddb06a; --accent-ink:#3a2410; --hero-text:#F6EBDD;
   --bg-base:#faf7f2; --line:#ece3d6; --pill:#f5ebe0;
-  --tone-blue:#8B5E34; --tone-teal:#6B7F3A; --tone-purple:#9A3412; --tone-orange:#B7791F;
+  --tone-blue:#8B5E34; --tone-teal:#6B7F3A; --tone-purple:#0E7490; --tone-orange:#B7791F;
   --hero-gradient:linear-gradient(135deg, #2b1a0e 0%, #5a3a1f 38%, #8B5E34 72%, #b98149 100%); }
 :root[data-brand="brown"][data-theme="dark"] { --bg-base:#17110b; --panel:#221a12; --line:#40321f; --pill:#3a2a1c; }
 :root[data-brand="graphite"] { --primary:#18181B; --primary-hover:#000000; --navy:#0a0a0b; --navy-hover:#27272a;
@@ -1111,8 +1111,16 @@ select.reg-pill { cursor:pointer; text-align-last:center; }
 @media (max-width:420px) { .quick-actions { grid-template-columns:1fr; } }
 .quick-action { display:flex; align-items:center; gap:12px; padding:14px 16px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
   box-shadow:var(--shadow); font:inherit; color:var(--ink); text-align:left; cursor:pointer; transition:border-color .15s, transform .15s, box-shadow .15s; }
-.quick-action:hover, .quick-action:focus-visible { border-color:color-mix(in srgb, var(--primary) 45%, var(--line)); box-shadow:var(--shadow); transform:translateY(-1px); outline:none; }
-.qa-ico { width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--pill); color:var(--primary); flex-shrink:0; }
+.quick-action:hover, .quick-action:focus-visible { border-color:color-mix(in srgb, var(--section-accent, var(--primary)) 45%, var(--line)); box-shadow:var(--shadow); transform:translateY(-1px); outline:none; }
+/* Each quick action has its own colour (tone-* classes, from the church's colour theme): a soft tint of
+   it behind the icon, the icon itself in the full colour; on hover the shape fills with the colour. */
+.qa-ico { width:44px; height:44px; border-radius:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  background:color-mix(in srgb, var(--section-accent, var(--primary)) 14%, var(--panel)); color:var(--section-accent, var(--primary));
+  transition:background .15s, color .15s; }
+.quick-action:hover .qa-ico, .quick-action:focus-visible .qa-ico { background:var(--section-accent, var(--primary)); color:#fff; }
+/* Dark mode: a lighter shade of each colour, so dark greens and blues still stand out on the dark cards. */
+:root[data-theme="dark"] .qa-ico { background:color-mix(in srgb, var(--section-accent, var(--primary)) 24%, var(--panel)); color:color-mix(in srgb, var(--section-accent, var(--primary)) 65%, #ffffff); }
+:root[data-theme="dark"] .quick-action:hover .qa-ico { background:var(--section-accent, var(--primary)); color:#fff; }
 .qa-text { display:flex; flex-direction:column; min-width:0; }
 .qa-text b { font-size:14.5px; } .qa-text span { font-size:12.5px; color:var(--mute); }
 html.desktop .quick-action { cursor:default; }

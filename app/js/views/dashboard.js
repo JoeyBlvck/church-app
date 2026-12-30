@@ -24,6 +24,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   // one of HotspotHub's four tone accents per tile (colors the top tab + icon box) — cycling
   // by which screen the tile links to, so the same screen always gets the same tone.
   const TILE_TONE = { members: 'tone-blue', ministries: 'tone-teal', attendance: 'tone-purple', finance: 'tone-orange' };
+  const QA_TONE = { attendance: 'tone-purple', finance: 'tone-orange', members: 'tone-blue', announcements: 'tone-teal' };
   const tile = (ic, n, l, tab) => h('div', { class: `card stat tile ${TILE_TONE[tab] ?? ''} ${tab ? 'click' : ''}`.trim(), onclick: tab && (() => go(tab)) },
     h('span', { class: 'stat-ico' }, icon(ic, { size: 19 })), h('div', { class: 'stat-body' }, h('b', {}, n), h('span', {}, l)));
 
@@ -242,7 +243,9 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
         ['announcements', 'post-notice', 'notices', 'Post notice', 'For staff and leaders'],
       ].filter(([t]) => tabs.includes(t));
       return acts.length > 0 && quick && h('div', { class: 'quick-actions' }, acts.map(([t, key, ic, label, sub]) =>
-        h('button', { type: 'button', class: 'quick-action', onclick: () => quick(t, key) },
+        // Each action wears the colour of its screen's number box below (members blue, attendance
+        // purple, money orange), so the same job always has the same colour; notices use teal.
+        h('button', { type: 'button', class: `quick-action ${QA_TONE[t] ?? ''}`, onclick: () => quick(t, key) },
           h('span', { class: 'qa-ico' }, icon(ic, { size: 20 })), h('span', { class: 'qa-text' }, h('b', {}, label), h('span', {}, sub)))));
     })(),
     // A month/day date chip (see .date-chip in style.css) reads at a glance, like a paper
