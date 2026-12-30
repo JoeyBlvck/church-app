@@ -1,4 +1,4 @@
-import { h, field, val, opts, download, today, toast, confirmDialog, fmtDate, photoPicker, modal } from '../ui.js';
+import { h, field, val, opts, download, today, toast, confirmDialog, fmtDate, photoPicker, modal, roleLabel } from '../ui.js';
 import { icon } from '../icons.js';
 import { toCSV } from '../csv.js';
 import { renderQrToCanvas, qrToSvgString } from '../vendor/qrcode.js';
@@ -97,7 +97,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
   const brandCard = h('div', { class: 'card', id: 'brand-card' }, h('b', {}, 'Colour theme'),
     h('p', { class: 'hint' }, canManageChurch
       ? 'Choose the colours for your church. Everyone who signs in to this church sees the same colours, in both light and dark mode.'
-      : 'The colours your church uses. The church owner or an admin can change them.'),
+      : 'The colours your church uses. The super admin or an admin can change them.'),
     h('div', { class: 'brand-picker' }, BRANDS.map((b) => h('button', { type: 'button', class: `brand-swatch ${b.id === currentBrand ? 'on' : ''}`, disabled: !canManageChurch, 'aria-pressed': String(b.id === currentBrand),
       onclick: async () => {
         if (b.id === (cs.brandColor ?? DEFAULT_BRAND)) return;
@@ -498,7 +498,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
     panels.forEach((p) => { p.hidden = p.dataset.sec !== key; });
   }
   return h('div', {}, h('h2', {}, 'Settings'),
-    h('div', { class: 'card' }, h('b', {}, church ?? 'Your church'), h('p', { class: 'hint' }, `${user.name} · ${user.email} · ${user.role}`)),
+    h('div', { class: 'card' }, h('b', {}, church ?? 'Your church'), h('p', { class: 'hint' }, `${user.name} · ${user.email} · ${roleLabel(user.role)}`)),
     // My profile and Password come right after the church summary, ahead of church-wide/admin
     // settings — this is where the top bar's account badge jumps to (see main.js), so it's the
     // signed-in person's own settings, not something they have to scroll past the rest to find.

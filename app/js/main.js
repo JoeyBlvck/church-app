@@ -2,7 +2,7 @@ import { idbStore } from './store.js';
 import { createRepo } from './sync.js';
 import { API_URL, isTauri, isLocalEdition, APP_VERSION } from './config.js';
 import { checkForUpdate, signOutIfInstalledOutsideUpdater } from './updater.js';
-import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, daysUntil, countdownLabel, sum, money, passwordField, modal, isNetworkError, brandLogo, progress, revealInSettings } from './ui.js';
+import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, daysUntil, countdownLabel, sum, money, passwordField, modal, isNetworkError, brandLogo, progress, revealInSettings, roleLabel } from './ui.js';
 import { icon } from './icons.js';
 import { openRestore } from './restore.js';
 import { getTheme, setTheme } from './theme.js';
@@ -396,11 +396,11 @@ async function renderScreen() {
     onclick: () => { acct.removeAttribute('open'); onclick(); } }, icon(ico, { size: 15 }), label);
   acct.append(
     h('summary', { class: 'account click', title: 'Your account' },
-      avatar(user.name, user.photo, 34), h('div', { class: 'who' }, h('b', {}, user.name), h('small', {}, user.role)),
+      avatar(user.name, user.photo, 34), h('div', { class: 'who' }, h('b', {}, user.name), h('small', {}, roleLabel(user.role))),
       icon('chevronDown', { size: 14, cls: 'account-caret' })),
     h('div', { class: 'menu-dropdown account-dropdown' },
       h('div', { class: 'account-card' }, avatar(user.name, user.photo, 42),
-        h('div', { class: 'account-card-who' }, h('b', {}, user.name), h('small', {}, user.email), h('span', { class: 'pill' }, user.role))),
+        h('div', { class: 'account-card-who' }, h('b', {}, user.name), h('small', {}, user.email), h('span', { class: 'pill' }, roleLabel(user.role)))),
       acctItem('My profile', 'members', () => openSettingsAt('my-profile')),
       acctItem('Change password', 'lock', () => openSettingsAt('my-password')),
       acctItem(dark ? 'Light mode' : 'Dark mode', dark ? 'sun' : 'moon', () => { setTheme(dark ? 'light' : 'dark'); render(); }),
@@ -457,7 +457,7 @@ async function renderScreen() {
       // Your name card at the foot of the menu: photo, name and role (opens your profile), with sign-out beside it.
       h('div', { class: 'nav-me' },
         h('button', { type: 'button', class: 'nav-me-who', title: 'My profile', onclick: () => openSettingsAt('my-profile') },
-          avatar(user.name, user.photo, 36), h('span', { class: 'nav-me-text' }, h('b', {}, user.name), h('small', {}, user.role))),
+          avatar(user.name, user.photo, 36), h('span', { class: 'nav-me-text' }, h('b', {}, user.name), h('small', {}, roleLabel(user.role)))),
         h('button', { type: 'button', class: 'nav-me-out', title: 'Sign out', 'aria-label': 'Sign out', onclick: signOut }, icon('signout', { size: 18 })))),
     h('main', {}, h('div', { class: 'bar top' }, topBar), h('div', { class: quietRedraw ? '' : 'view-enter' }, view)),
     mobileTabbar,
@@ -564,7 +564,7 @@ function drawSetup() {
     const f = h('form', { onsubmit: (e) => { e.preventDefault(); d.churchName = f.elements.church.value.trim(); d.name = f.elements.name.value.trim(); step2(); } },
       h('label', {}, 'Church name'), h('input', { name: 'church', required: true, value: d.churchName, placeholder: 'e.g. Grace Chapel International' }),
       h('label', {}, 'Your name'), h('input', { name: 'name', required: true, value: d.name, autocomplete: 'name' }),
-      h('p', { class: 'hint' }, 'You will be the owner of the church records on this computer. You can add other staff and leaders afterwards.'),
+      h('p', { class: 'hint' }, 'You will be the super admin of the church records on this computer. You can add admins, secretaries and other staff afterwards.'),
       h('p', {}, h('button', { class: 'btn block' }, 'Continue')));
     desktopFrame(dots(1), h('h1', {}, 'Welcome to The ChurchFlow'),
       h('p', { class: 'subtitle' }, "Let's set up your church. It takes about a minute, and everything stays on this computer."), f,
@@ -627,8 +627,8 @@ function openRecovery(prefill) {
         h('p', { class: 'actions' }, h('button', { class: 'btn', onclick: () => m.close() }, 'Done — back to sign in')));
     } catch (ex) { err.textContent = isNetworkError(ex) ? NO_RECORDS : ex.message; btn.disabled = false; }
   } },
-    h('p', {}, 'Enter the email on the owner account, the recovery code you saved when the church was set up, and a new password.'),
-    h('p', { class: 'hint' }, 'Not the owner? Ask the church owner to reset your password in Settings → Staff & leaders.'),
+    h('p', {}, 'Enter the email on the super admin account, the recovery code you saved when the church was set up, and a new password.'),
+    h('p', { class: 'hint' }, 'Not the super admin? Ask the super admin or an admin to reset your password in Settings → Staff & leaders.'),
     h('label', {}, 'Email'), emailIn, h('label', {}, 'Recovery code'), codeIn,
     passwordField('New password', { autocomplete: 'new-password', withStrength: true }), err,
     h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Set new password')));
@@ -666,7 +666,7 @@ if (isLocalEdition) {
           h('p', {}, "Your church's records are kept only on this computer, and backed up automatically (see Settings → Backups)."),
           h('p', { class: 'hint' }, COPYRIGHT)));
       }
-    } catch (ex) { toast(ex.status === 403 ? 'Only the church owner or an admin can do that.' : ex.message, 'err'); }
+    } catch (ex) { toast(ex.status === 403 ? 'Only the super admin or an admin can do that.' : ex.message, 'err'); }
   };
 }
 

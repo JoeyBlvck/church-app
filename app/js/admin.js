@@ -11,7 +11,7 @@
 // still untouchable here, created once at church creation and never edited from this console,
 // the same line server/src/app.js's own POST /users/update already draws for a church's own
 // admins.
-import { h, field, val, opts, byName, fmtDate, modal, confirmDialog, toast, photoPicker, isNetworkError, brandLogo } from './ui.js';
+import { h, field, val, opts, byName, fmtDate, modal, confirmDialog, toast, photoPicker, isNetworkError, brandLogo, ROLE_HELP, roleLabel } from './ui.js';
 import { icon } from './icons.js';
 import { API_URL } from './config.js';
 
@@ -87,9 +87,9 @@ function addChurchForm(refresh) {
     } catch (ex) { err.textContent = ex.message; }
   } },
     field('Church name', h('input', { name: 'churchName', required: true })),
-    field('Owner name', h('input', { name: 'ownerName', required: true })),
-    field('Owner email', h('input', { name: 'ownerEmail', type: 'email', required: true })), err,
-    h('p', { class: 'hint' }, "The owner gets an email to set their own password — you never see or choose it."),
+    field('Super admin name', h('input', { name: 'ownerName', required: true })),
+    field('Super admin email', h('input', { name: 'ownerEmail', type: 'email', required: true })), err,
+    h('p', { class: 'hint' }, "The super admin gets an email to set their own password — you never see or choose it."),
     h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Create church')));
   const dlg = modal('Add a church', f);
 }
@@ -191,10 +191,9 @@ function editTenant(t, refresh) {
   const staffCard = h('div', { class: 'card' }, h('b', {}, 'Staff & leaders'), h('p', { class: 'hint' }, 'Loading…'));
   Promise.all([api('GET', `/admin/tenants/staff?id=${t.id}`), api('GET', `/admin/tenants/ministries?id=${t.id}`)]).then(([r, mins]) => {
     const mName = Object.fromEntries(mins.map((m) => [m.id, m.name]));
-    const ROLE_HELP = { admin: 'Everything except the owner account', secretary: 'Members, attendance, announcements', treasurer: 'Finance and pledges', leader: 'Only their own ministry' };
 
     const staffForm = (u = {}) => {
-      const roleSel = h('select', { name: 'role', onchange: () => (minBox.hidden = roleSel.value !== 'leader') }, opts(Object.keys(ROLE_HELP), u.role ?? 'leader'));
+      const roleSel = h('select', { name: 'role', onchange: () => (minBox.hidden = roleSel.value !== 'leader') }, opts(Object.keys(ROLE_HELP).map((k) => [k, roleLabel(k)]), u.role ?? 'leader'));
       const minSel = h('select', { name: 'ministry' }, opts(mins.slice().sort(byName).map((m) => [m.id, m.name]), u.ministryIds?.[0]));
       const minBox = field('Ministry they lead', minSel);
       minBox.hidden = (u.role ?? 'leader') !== 'leader';
@@ -226,7 +225,7 @@ function editTenant(t, refresh) {
       r.staff.length
         ? h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Email', 'Role', 'Ministry', 'Status'].map((c) => h('th', {}, c)))),
             h('tbody', {}, r.staff.map((s) => h('tr', { class: s.role === 'owner' ? '' : 'click', onclick: s.role === 'owner' ? null : () => staffForm(s) },
-              h('td', {}, s.name), h('td', {}, s.email), h('td', {}, h('span', { class: 'pill' }, s.role)),
+              h('td', {}, s.name), h('td', {}, s.email), h('td', {}, h('span', { class: 'pill' }, roleLabel(s.role))),
               h('td', {}, (s.ministryIds ?? []).map((i) => mName[i]).filter(Boolean).join(', ')),
               h('td', {}, s.active ? h('span', { class: 'pill good' }, 'Active') : h('span', { class: 'pill bad' }, 'Deactivated'))))))
         : h('p', { class: 'hint' }, 'No staff accounts yet.'));

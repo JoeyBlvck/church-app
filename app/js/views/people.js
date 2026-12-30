@@ -1,16 +1,15 @@
 // Staff accounts + announcements board
 import { icon } from '../icons.js';
-import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, bulkBar } from '../ui.js';
+import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, bulkBar, ROLE_HELP, roleLabel } from '../ui.js';
 import { isLocalEdition } from '../config.js';
 
 export async function staffView({ repo, ministries, rerender }) {
   let list = [], err = '';
   try { list = await repo.listStaff(); } catch { err = isLocalEdition ? 'The church records are not responding. Close The ChurchFlow and open it again.' : 'Connect to the internet to manage staff accounts.'; }
   const mName = Object.fromEntries(ministries.map((m) => [m.id, m.name]));
-  const ROLE_HELP = { admin: 'Everything except the owner account', secretary: 'Members, attendance, announcements', treasurer: 'Finance and pledges', leader: 'Only their own ministry' };
 
   const form = (u = {}) => {
-    const roleSel = h('select', { name: 'role', onchange: () => (minBox.hidden = roleSel.value !== 'leader') }, opts(Object.keys(ROLE_HELP), u.role ?? 'leader'));
+    const roleSel = h('select', { name: 'role', onchange: () => (minBox.hidden = roleSel.value !== 'leader') }, opts(Object.keys(ROLE_HELP).map((k) => [k, roleLabel(k)]), u.role ?? 'leader'));
     const minSel = h('select', { name: 'ministry' }, opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), u.ministry_ids?.[0]));
     const minBox = field('Ministry they lead', minSel);
     minBox.hidden = (u.role ?? 'leader') !== 'leader';
@@ -35,9 +34,9 @@ export async function staffView({ repo, ministries, rerender }) {
   return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Staff & leaders'), !err && h('button', { class: 'btn', onclick: () => form() }, icon('plus', { size: 15 }), 'Add account')),
     err && h('p', { class: 'err' }, err),
     h('div', { class: 'card' }, list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Login', 'Role', 'Ministry', 'Status'].map((t) => h('th', {}, t)))),
-      h('tbody', {}, list.map((u) => h('tr', { class: u.role === 'owner' ? '' : 'click', onclick: u.role === 'owner' ? null : () => form(u) }, h('td', {}, h('b', {}, u.name)), h('td', {}, u.email), h('td', {}, u.role),
+      h('tbody', {}, list.map((u) => h('tr', { class: u.role === 'owner' ? '' : 'click', onclick: u.role === 'owner' ? null : () => form(u) }, h('td', {}, h('b', {}, u.name)), h('td', {}, u.email), h('td', {}, roleLabel(u.role)),
         h('td', {}, (u.ministry_ids ?? []).map((i) => mName[i]).filter(Boolean).join(', ')), h('td', {}, u.active ? 'Active' : h('span', { class: 'pill bad' }, 'Deactivated')))))) : empty('No accounts.')),
-    h('div', { class: 'card' }, h('b', {}, 'Roles'), h('ul', { class: 'plain' }, Object.entries(ROLE_HELP).map(([k, v]) => h('li', {}, h('b', {}, k), ` — ${v}`)))));
+    h('div', { class: 'card' }, h('b', {}, 'Roles'), h('ul', { class: 'plain' }, [['owner', 'Everything, including staff logins, church settings, backups and the recovery code'], ...Object.entries(ROLE_HELP)].map(([k, v]) => h('li', {}, h('b', {}, roleLabel(k)), ` — ${v}`)))));
 }
 
 export async function announcementsView({ repo, user, ministries, rerender }) {

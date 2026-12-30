@@ -2,6 +2,13 @@
 import { CURRENCY } from './config.js';
 import { icon } from './icons.js';
 
+// What each role is called on screen. The stored role names stay the same ('owner' is the account that
+// set the church up), so no existing data has to change; only the words people see do.
+export const ROLE_LABEL = { owner: 'Super admin', admin: 'Admin', secretary: 'Secretary', treasurer: 'Treasurer', leader: 'Ministry leader' };
+export const roleLabel = (role) => ROLE_LABEL[role] ?? role;
+// What each role can do, for the Staff & leaders screen (here and in the admin console).
+export const ROLE_HELP = { admin: 'Everything except the super admin account', secretary: 'Members, attendance, notices', treasurer: 'Finance and pledges', leader: 'Only their own ministry' };
+
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs ?? {})) {

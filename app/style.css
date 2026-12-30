@@ -191,13 +191,13 @@ nav h1 small { display:block; font-weight:600; font-size:9px; letter-spacing:1px
 .account-card-who { min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
 .account-card-who b { font-size:14px; }
 .account-card-who small { color:var(--mute); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:180px; }
-.account-card-who .pill { text-transform:capitalize; margin:2px 0 0; }
+.account-card-who .pill { margin:2px 0 0; }
 .menu-sep { height:1px; background:var(--line); margin:4px 2px; }
 .avatar { width:34px; height:34px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:750; color:var(--primary);
   background:var(--pill); border:2px solid var(--pill); }
 .account .who { min-width:0; }
 .account b { display:block; font-size:13px; font-weight:650; color:var(--ink); line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:130px; }
-.account small { display:block; font-size:11px; color:var(--mute); text-transform:capitalize; font-weight:400; }
+.account small { display:block; font-size:11px; color:var(--mute); font-weight:400; }
 .navlinks { display:flex; flex-direction:column; gap:2px; }
 /* hover and selected both use a flat teal (--primary), not the hero card's gradient — a solid
    accent for the sidebar's own click/hover moment rather than borrowing the hero's treatment. */
@@ -1155,7 +1155,7 @@ button.acct-row:hover { background:var(--bg-base); }
 .nav-me-who:hover { background:var(--pill); }
 .nav-me-text { min-width:0; display:flex; flex-direction:column; }
 .nav-me-text b { font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.nav-me-text small { font-size:11.5px; color:var(--mute); text-transform:capitalize; }
+.nav-me-text small { font-size:11.5px; color:var(--mute); }
 .nav-me-out { width:36px; height:36px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--mute); display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; }
 .nav-me-out:hover { color:var(--bad); border-color:color-mix(in srgb, var(--bad) 40%, var(--line)); }
 html.desktop .nav-me-who, html.desktop .nav-me-out { cursor:default; }

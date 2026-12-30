@@ -299,7 +299,7 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
     'POST /auth/new-recovery-code': (req, body) => {
       localOnly();
       const u = auth(req);
-      if (u.role !== 'owner') throw new HttpError(403, 'Only the church owner has a recovery code.');
+      if (u.role !== 'owner') throw new HttpError(403, 'Only the super admin has a recovery code.');
       const row = q.user.get(u.id);
       if (!verifyPassword(body.password ?? '', row.pass_hash)) throw new HttpError(400, 'That password is not correct.');
       return { recoveryCode: issueRecoveryCode(u.id) };
@@ -383,7 +383,7 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
       if (!['owner', 'admin'].includes(u.role)) throw new HttpError(403, 'forbidden');
       const row = q.userByIdAndTenant.get(body.id ?? '', u.tenantId);
       if (!row) throw new HttpError(404, 'no such user');
-      if (row.role === 'owner') throw new HttpError(403, 'the owner account cannot be changed here');
+      if (row.role === 'owner') throw new HttpError(403, 'the super admin account cannot be changed here');
       const role = body.role ?? row.role;
       if (!ROLES.includes(role)) throw new HttpError(400, 'bad role');
       const ministryIds = body.ministryIds ?? JSON.parse(row.ministry_ids);
@@ -990,7 +990,7 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
       if (!t) throw new HttpError(404, 'no such church');
       const row = q.userByIdAndTenant.get(body.id ?? '', t.id);
       if (!row) throw new HttpError(404, 'no such user');
-      if (row.role === 'owner') throw new HttpError(403, 'the owner account cannot be changed from the admin console');
+      if (row.role === 'owner') throw new HttpError(403, 'the super admin account cannot be changed from the admin console');
       const role = body.role ?? row.role;
       if (!ROLES.includes(role)) throw new HttpError(400, 'bad role');
       const ministryIds = body.ministryIds ?? JSON.parse(row.ministry_ids);
