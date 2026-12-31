@@ -12,6 +12,9 @@ let openMinistryId = null;
 let onlyNoMeetDay = false;
 export const closeMinistryPage = () => { openMinistryId = null; onlyNoMeetDay = false; };
 export const showMinistriesWithoutMeetingDay = () => { openMinistryId = null; onlyNoMeetDay = true; };
+// The side menu's Ministries list opens one ministry's page directly.
+export const openMinistryPage = (id) => { openMinistryId = id; onlyNoMeetDay = false; };
+export const currentMinistryId = () => openMinistryId;
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // A ministry can meet on more than one day (e.g. a choir that rehearses Wednesdays AND

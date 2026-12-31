@@ -11,6 +11,7 @@ import { DAY_NAMES, dayNameFor, isActiveService, isSpecialWeek, specialOn, speci
 let openServiceId = null;
 export const openServicePage = (id) => { openServiceId = id; };
 export const closeServicePage = () => { openServiceId = null; };
+export const currentServiceId = () => openServiceId;
 
 // One click to add the usual ones when a church starts with none.
 const SUGGESTED = [

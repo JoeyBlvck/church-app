@@ -17,6 +17,19 @@ export const typesFor = (cs) => [...new Set([...TYPES.filter((t) => t !== 'expen
 // view from scratch — without this surviving that remount, saving a new account while on the
 // Accounts & Funds tab would silently bounce you back to Income & expenses every time.
 let financeTab = 'transactions';
+// The side menu's Finance list opens a tab directly, and marks the one showing.
+export const setFinanceTab = (k) => { financeTab = k; };
+export const currentFinanceTab = () => financeTab;
+// Which Finance tabs a login has, in order, with their names (shared by this page and the side menu).
+export function financeTabsFor(user, cs) {
+  const isLeader = user.role === 'leader', canManage = ['owner', 'admin', 'treasurer'].includes(user.role);
+  return [
+    { key: 'transactions', label: isLeader ? 'Ministry finance' : 'Income & expenses' },
+    ...(canManage ? [{ key: 'tithes', label: 'Tithes' }, ...givingTabsOf(cs).map((g) => ({ key: `giving:${g.type}`, label: g.name }))] : []),
+    ...(isLeader ? [] : [{ key: 'pledges', label: 'Pledges' }]),
+    ...(canManage ? [{ key: 'accounts', label: 'Accounts & Funds' }] : []),
+  ];
+}
 
 // The ledger is append-only (server-enforced: see server/src/permissions.js) — a posted entry
 // is never edited or deleted. "Correcting" one posts a reversal (equal, opposite effect) plus
@@ -288,10 +301,10 @@ export async function financeView({ repo, user, ministries, members, rerender, i
     const dlg = modal('Add a giving tab', f);
     f.elements.name.focus();
   };
-  const TAB_LABEL = { pledges: 'Pledges', accounts: 'Accounts & Funds', tithes: 'Tithes', ...Object.fromEntries(givingTabs.map((g) => [`giving:${g.type}`, g.name])) };
+  const TAB_LABEL = Object.fromEntries(financeTabsFor(user, cs).map((t) => [t.key, t.label]));
   const TAB_DRAW = { transactions: drawTx, pledges: drawPledges, accounts: drawAccounts, tithes: registerTab('tithe', 'Tithe', false),
     ...Object.fromEntries(givingTabs.map((g) => [`giving:${g.type}`, registerTab(g.type, g.name, true)])) };
-  const tabKeys = ['transactions', ...(canManageFinance ? ['tithes', ...givingTabs.map((g) => `giving:${g.type}`)] : []), ...(isLeader ? [] : ['pledges']), ...(canManageFinance ? ['accounts'] : [])];
+  const tabKeys = financeTabsFor(user, cs).map((t) => t.key);
   if (!tabKeys.includes(financeTab)) financeTab = 'transactions'; // e.g. role changed since the tab was last set
   const tabs = h('div', { class: 'tabs' });
   // (replaceChildren prints a false as text, so the Add tab button is only passed when it exists)

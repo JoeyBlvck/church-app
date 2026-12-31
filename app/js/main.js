@@ -428,12 +428,63 @@ async function renderScreen() {
   // one uppercase "nav-title" header per group, only where the group actually changes —
   // this keeps role-specific tab lists (which may skip a group entirely) from showing an
   // empty or duplicate section header.
+  // Finance, Ministries and Services open a list underneath (an arrow beside them): Finance's tabs, each
+  // ministry, each weekly service and any special week still to come. Clicking one goes straight there.
+  // Open/closed is remembered per computer; a section opens by itself the first time you are on it.
+  let navState = {};
+  try { navState = JSON.parse(localStorage.getItem('navOpen') || '{}') || {}; } catch { navState = {}; }
+  const saveNavState = () => { try { localStorage.setItem('navOpen', JSON.stringify(navState)); } catch { /* fine */ } };
+  const SUBS = {};
+  if (tabs.includes('finance')) {
+    const fin = await import('./views/finance.js');
+    const list = fin.financeTabsFor(user, churchSettings);
+    if (list.length > 1) SUBS.finance = { items: list.map((x) => ({ key: x.key, label: x.label })), current: tab === 'finance' ? fin.currentFinanceTab() : null, open: (k) => fin.setFinanceTab(k) };
+  }
+  if (tabs.includes('ministries') && ministries.length) {
+    const mod = await import('./views/ministries.js');
+    SUBS.ministries = { items: ministries.slice().sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')).map((m) => ({ key: m.id, label: m.name })),
+      current: tab === 'ministries' ? mod.currentMinistryId() : null, open: (id) => mod.openMinistryPage(id) };
+  }
+  if (tabs.includes('services')) {
+    const all = await repo.list('services').catch(() => []);
+    const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const todayIso = today();
+    const items = [
+      ...all.filter((x) => x.kind === 'special' && x.active !== false && x.to >= todayIso).sort((a, b) => a.from.localeCompare(b.from))
+        .map((x) => ({ key: x.id, label: x.name, note: x.from <= todayIso ? 'On now' : 'Special' })),
+      ...all.filter((x) => x.kind !== 'special' && DAYS.includes(x.day)).sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || (a.start ?? '99').localeCompare(b.start ?? '99'))
+        .map((x) => ({ key: x.id, label: x.name, note: x.day.slice(0, 3), paused: x.active === false })),
+    ];
+    if (items.length) {
+      const mod = await import('./views/services.js');
+      SUBS.services = { items, current: tab === 'services' ? mod.currentServiceId() : null, open: (id) => mod.openServicePage(id) };
+    }
+  }
+
   let lastGroup = null;
   const navItems = [];
   for (const t of tabs) {
     if (SIDEBAR_HIDDEN.includes(t)) continue; // still a real, reachable tab — just not a top-level nav link (see SIDEBAR_HIDDEN)
     if (GROUP[t] !== lastGroup) { navItems.push(h('div', { class: 'nav-title' }, GROUP[t])); lastGroup = GROUP[t]; }
-    navItems.push(h('button', { class: t === tab ? 'on' : '', onclick: async () => { if (t === 'ministries') (await import('./views/ministries.js')).closeMinistryPage(); if (t === 'services') (await import('./views/services.js')).closeServicePage(); setTab(t); render(); } }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', {}, LABEL[t])));
+    const sub = SUBS[t];
+    const goTop = async () => { if (t === 'ministries') (await import('./views/ministries.js')).closeMinistryPage(); if (t === 'services') (await import('./views/services.js')).closeServicePage();
+      if (t === 'finance' && t !== tab) (await import('./views/finance.js')).setFinanceTab('transactions');
+      if (sub) { navState[t] = true; saveNavState(); } setTab(t); render(); };
+    if (!sub) {
+      navItems.push(h('button', { class: t === tab ? 'on' : '', onclick: goTop }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', {}, LABEL[t])));
+      continue;
+    }
+    const expanded = navState[t] ?? t === tab;
+    const list = h('div', { class: 'nav-sub', hidden: !expanded }, sub.items.map((it) => h('button', { type: 'button', class: `${t === tab && sub.current === it.key ? 'on' : ''} ${it.paused ? 'paused' : ''}`.trim(), title: it.label,
+      onclick: () => { sub.open(it.key); navState[t] = true; saveNavState(); window.scrollTo(0, 0); setTab(t); render(); } },
+      h('span', { class: 'nav-sub-label' }, it.label), it.note && h('small', {}, it.note))));
+    // The arrow only opens or closes the list (in place, without redrawing the page); the name itself goes to the screen.
+    const caret = h('span', { class: `nav-caret ${expanded ? 'open' : ''}`, role: 'button', tabindex: '0', 'aria-label': `${expanded ? 'Hide' : 'Show'} ${LABEL[t]} list`, 'aria-expanded': String(expanded),
+      onclick: (e) => { e.stopPropagation(); const open = list.hidden; list.hidden = !open; caret.classList.toggle('open', open); caret.setAttribute('aria-expanded', String(open)); navState[t] = open; saveNavState(); },
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); caret.click(); } } }, icon('chevronDown', { size: 15 }));
+    navItems.push(h('div', { class: 'nav-group' },
+      h('button', { class: t === tab ? 'on' : '', onclick: goTop }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', { class: 'nav-label' }, LABEL[t]), caret),
+      list));
   }
   // Phone's own bottom tab bar (see .mobile-tabbar in style.css) — capped at four primary tabs
   // plus a "More" panel for whatever's left, rather than the sidebar's full button list laid

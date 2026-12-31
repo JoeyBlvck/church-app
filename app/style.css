@@ -232,6 +232,21 @@ nav button.on .icon { color:#fff; }
 nav .signout { margin-top:22px; opacity:1; border-top:1px solid var(--line); padding-top:18px; color:var(--mute); }
 .ico { display:flex; color:var(--mute); }
 nav button.on .ico { color:#fff; }
+/* Lists under Finance / Ministries / Services in the side menu (main.js SUBS). */
+nav .nav-label { flex:1; min-width:0; }
+.nav-caret { display:flex; align-items:center; justify-content:center; width:26px; height:26px; margin:-4px -6px -4px 0; border-radius:7px; color:inherit; opacity:.75; transition:transform .18s, background .12s, opacity .12s; }
+.nav-caret:hover, .nav-caret:focus-visible { opacity:1; background:rgba(255,255,255,.18); outline:none; }
+nav button:not(.on):not(:hover) .nav-caret:hover { background:var(--pill); }
+.nav-caret.open { transform:rotate(180deg); }
+.nav-sub { display:flex; flex-direction:column; gap:1px; margin:3px 0 6px 25px; padding-left:10px; border-left:1.5px solid var(--line); }
+.nav-sub[hidden] { display:none; }
+nav .nav-sub button { min-height:32px; padding:6px 10px; gap:8px; font-size:13px; font-weight:500; border-radius:7px; }
+nav .nav-sub button:hover { background:var(--pill); color:var(--ink); }
+nav .nav-sub button.on { background:color-mix(in srgb, var(--primary) 12%, transparent); color:var(--primary-text); font-weight:650; box-shadow:none; }
+nav .nav-sub button.paused { opacity:.55; }
+.nav-sub-label { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+nav .nav-sub small { font-size:11px; color:var(--mute); flex-shrink:0; }
+nav .nav-sub button.on small { color:inherit; opacity:.8; }
 /* Phone's own bottom tab bar — a handful of primary tabs plus a "More" panel for the rest,
    built fresh in main.js (see MOBILE_PRIMARY_PRIORITY) rather than reusing the sidebar's own
    button list sideways: a horizontally-scrolling strip of every tab reset its scroll position
