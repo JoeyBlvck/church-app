@@ -54,7 +54,7 @@ export async function ministriesView({ repo, user, ministries, members, rerender
   const subsOf = (m) => ministries.filter((x) => x.parentId === m.id).sort(byName);
   const logoBadge = (m, size) => (m.logo ? h('img', { src: m.logo, class: `ministry-logo${size === 'lg' ? ' lg' : ''}`, alt: '' }) : icon('church', { size: size === 'lg' ? 26 : 18 }));
 
-  const editForm = (m = {}) => {
+  const editForm = (m = {}, { focusDays = false } = {}) => {
     let logo = m.logo ?? null;
     const checkedDays = new Set(meetDaysOf(m));
     const dayBoxes = DAYS.map((d) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'meetDays', value: d, checked: checkedDays.has(d) }), ' ', d));
@@ -75,7 +75,7 @@ export async function ministriesView({ repo, user, ministries, members, rerender
           m.id && subsOf(m).length ? `It has sub-ministries (${subsOf(m).map((x) => x.name).join(', ')}), so it stays a main ministry.` : 'Choose one to make this a sub-ministry, e.g. Joy under Women Ministry.'),
         field('Leader', h('input', { name: 'leader', value: m.leader ?? '' }), 'Create their login under Staff so they can update this ministry.'),
         field('Meeting time', timePicker('meetTime', m.meetTime))),
-      field('Meeting day(s)', h('div', {}, dayBoxes), 'Tick every day this ministry regularly meets.'),
+      field('Meeting day(s)', h('div', { class: 'meet-days' }, dayBoxes), 'Tick every day this ministry regularly meets.'),
       field('About', h('textarea', { name: 'description', rows: 2 }, m.description ?? '')),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save'),
         m.id && h('button', { type: 'button', class: 'btn del', onclick: async () => {
@@ -83,6 +83,11 @@ export async function ministriesView({ repo, user, ministries, members, rerender
           if (!(await confirmDialog(`Delete the ${m.name} ministry? Members stay in the register.${subs.length ? ` Its sub-ministries (${subs.map((x) => x.name).join(', ')}) become main ministries.` : ''}`))) return;
           for (const x of subs) await repo.save('ministries', { ...x, parentId: undefined });
           await repo.remove('ministries', m.id); openMinistryId = null; dlg.close(); rerender(); } }, icon('trash', { size: 15 }), 'Delete'))));
+    // Opened from "No meeting day set": straight to the day boxes, highlighted.
+    if (focusDays) requestAnimationFrame(() => {
+      const box = dlg.el.querySelector('.meet-days');
+      box?.scrollIntoView({ block: 'center' }); box?.classList.add('attention-flash'); box?.querySelector('input')?.focus();
+    });
   };
 
   // Owner/admin already manage everything about a ministry; a ministry's own leader gets just
@@ -299,7 +304,9 @@ export async function ministriesView({ repo, user, ministries, members, rerender
         (m.leader || meets || parentOf(m)) && h('div', { class: 'profile-sub' }, [parentOf(m) && `Part of ${parentOf(m).name}`, m.leader && `Leader: ${m.leader}`, meets && `Meets ${meets}`].filter(Boolean).join(' · ')),
         h('div', { class: 'profile-tags' },
           lastMet ? h('span', { class: 'profile-tag soft' }, `Last met ${fmtDate(lastMet.date)}`) : h('span', { class: 'profile-tag soft' }, 'No meetings recorded yet'),
-          !meetDaysOf(m).length && h('span', { class: 'profile-tag' }, 'No meeting day set'))),
+          !meetDaysOf(m).length && (isAdmin
+            ? h('button', { type: 'button', class: 'profile-tag tag-btn', title: 'Choose the days it meets', onclick: () => editForm(m, { focusDays: true }) }, 'No meeting day set — set it')
+            : h('span', { class: 'profile-tag' }, 'No meeting day set')))),
       h('div', { class: 'profile-stats' }, heroStats.map(([v, label]) => h('div', { class: 'profile-stat' }, h('b', {}, v), h('span', {}, label)))),
       isAdmin && h('div', { class: 'profile-actions' }, h('button', { class: 'btn hero-btn', onclick: () => editForm(m) }, icon('edit', { size: 14 }), 'Edit')));
     // The ministry's own page: back link, the coloured banner, then attendance, money and updates on
@@ -349,7 +356,9 @@ export async function ministriesView({ repo, user, ministries, members, rerender
       h('div', { class: 'ministry-card-head' }, logoBadge(m), h('b', {}, m.name)),
       h('div', { class: 'hint' }, `${n} member${n === 1 ? '' : 's'}${m.leader ? ' · ' + m.leader : ''}`),
       // A ministry with no meeting day can't receive weekday clock-in scans (see importers.js attendanceTargetForDay).
-      meetDaysOf(m).length ? h('div', { class: 'hint' }, `Meets ${meetLabel(m)}`) : h('div', { class: 'hint warn-text' }, 'No meeting day set'),
+      meetDaysOf(m).length ? h('div', { class: 'hint' }, `Meets ${meetLabel(m)}`)
+        : isAdmin ? h('button', { type: 'button', class: 'hint warn-text link-btn', title: 'Choose the days it meets', onclick: (e) => { e.stopPropagation(); editForm(m, { focusDays: true }); } }, 'No meeting day set — set it')
+          : h('div', { class: 'hint warn-text' }, 'No meeting day set'),
       last ? h('p', {}, h('span', { class: 'hint' }, `${fmtDate(last.date)}: `), last.text.length > 90 ? last.text.slice(0, 90) + '…' : last.text) : h('p', { class: 'hint' }, 'No updates yet'),
       parentOf(m) && h('div', { class: 'hint' }, `Part of ${parentOf(m).name}`),
       subsOf(m).length > 0 && h('div', { class: 'sub-chips' }, h('span', { class: 'hint' }, 'Sub-ministries:'),

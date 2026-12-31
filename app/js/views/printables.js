@@ -48,13 +48,22 @@ export function idCards({ members, ministries, churchName, cs, user, ministryId,
   // One person asked for by name (their profile's Print ID card) is printed whatever their status.
   const people = members.length === 1 ? members : members.filter((m) => CURRENT(m) && (!ministryId || m.ministryIds?.includes(ministryId))).sort(byName);
   const location = [cs?.location, cs?.district].filter(Boolean).join(', ');
-  const card = (m) => h('div', { class: 'id-card' },
-    h('div', { class: 'id-card-top' }, cs?.logo ? h('img', { src: cs.logo, alt: '' }) : icon('church', { size: 22 }),
-      h('div', {}, h('div', { class: 'id-card-church' }, churchName || 'Church'), location && h('div', { class: 'id-card-loc' }, location))),
-    h('div', { class: 'id-card-body' }, avatar(m.name, m.photo, 64),
-      h('div', {}, h('div', { class: 'id-card-name' }, m.name),
-        (m.ministryIds ?? []).length > 0 && h('div', { class: 'id-card-line' }, (m.ministryIds ?? []).map((i) => mName[i]).filter(Boolean).slice(0, 2).join(' · ')),
-        m.phone && h('div', { class: 'id-card-line' }, m.phone))));
+  // Laid out like a printed ID card: the church's colours across the top with its logo and name and a big
+  // "Member ID Card", the photo in a white circle overlapping it, the details beside it, and a coloured
+  // strip along the bottom. No barcode.
+  const initials = (n) => String(n ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  const card = (m) => {
+    const mins = (m.ministryIds ?? []).map((i) => mName[i]).filter(Boolean).slice(0, 2).join(', ');
+    const rows = [['Name', m.name], m.deviceUserId && ['Member ID', String(m.deviceUserId)], mins && ['Ministry', mins], m.phone && ['Phone', m.phone]].filter(Boolean);
+    return h('div', { class: 'id-card' },
+      h('div', { class: 'idc-band' }),
+      h('div', { class: 'idc-foot' }),
+      h('div', { class: 'idc-photo' }, m.photo ? h('img', { src: m.photo, alt: '' }) : h('span', {}, initials(m.name))),
+      location && h('div', { class: 'idc-loc' }, location),
+      h('div', { class: 'idc-brand' }, h('span', { class: 'idc-logo' }, cs?.logo ? h('img', { src: cs.logo, alt: '' }) : icon('church', { size: 16 })), h('span', {}, churchName || 'Church')),
+      h('div', { class: 'idc-title' }, 'Member ID Card'),
+      h('div', { class: 'idc-rows' }, rows.map(([k, v]) => [h('span', { class: 'idc-k' }, k), h('span', { class: `idc-v ${k === 'Name' ? 'idc-name' : ''}` }, `: ${v}`)]).flat()));
+  };
   sheet(title, h('div', {},
     h('p', { class: 'hint noprint' }, `${people.length} card${people.length === 1 ? '' : 's'}. Print on thick paper or card and cut along the edges. They print about 8 to a page.`),
     people.length ? h('div', { class: 'id-cards' }, people.map(card)) : h('p', { class: 'hint' }, 'No members to print cards for.')));
