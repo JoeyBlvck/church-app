@@ -412,6 +412,34 @@ label.check { display:inline-flex; gap:6px; align-items:center; margin:4px 14px 
 .fix-err:empty { display:none; }
 .fix-leave { margin-top:6px; font-size:13px; color:var(--mute); }
 .fix-actions { position:sticky; bottom:0; z-index:2; background:var(--panel); margin:0 -18px -18px; padding:14px 18px; border-top:1px solid var(--line); justify-content:flex-end; }
+/* Finance -> Tithes / Welfare / … (views/giving.js): Sunday entry list and year grid. */
+.tab-add { display:inline-flex; align-items:center; gap:5px; border:1px dashed var(--line); background:none; border-radius:7px; padding:7px 12px; font:inherit; font-size:13px; color:var(--mute); cursor:pointer; margin-left:4px; }
+.tab-add:hover { color:var(--primary-text); border-color:var(--primary-text); }
+.giving-head { justify-content:space-between; }
+.seg { display:inline-flex; background:var(--pill); border-radius:10px; padding:3px; gap:2px; }
+.seg button { display:inline-flex; align-items:center; gap:6px; border:0; background:none; border-radius:8px; padding:7px 14px; font:inherit; font-size:13.5px; font-weight:600; color:var(--mute); cursor:pointer; }
+.seg button.on { background:var(--panel); color:var(--ink); box-shadow:0 1px 3px rgba(16,30,56,.12); }
+.giving-stats { margin-bottom:14px; }
+.giving-entry-bar { align-items:flex-end; gap:10px; margin-bottom:10px; }
+.giving-entry-bar label:not(.check) { margin:0; }
+.giving-entry-bar > div { flex:1 1 160px; }
+.table-scroll { overflow-x:auto; }
+.giving-table td { padding-top:6px; padding-bottom:6px; vertical-align:middle; }
+.giving-table .num, .giving-grid .num { text-align:right; }
+.giver { display:flex; align-items:center; gap:10px; }
+.giver > div { display:flex; flex-direction:column; } .giver small { color:var(--mute); font-size:12px; }
+.amount-in { width:130px; min-height:36px; padding:6px 10px; text-align:right; font-variant-numeric:tabular-nums; }
+.unnamed-row td { background:var(--bg-base); }
+.giving-foot { position:sticky; bottom:34px; z-index:3; display:flex; justify-content:flex-end; align-items:center; gap:14px; margin-top:12px; padding:12px 16px;
+  background:var(--panel); border-radius:var(--radius); box-shadow:0 6px 24px rgba(16,30,56,.16); font-weight:650; }
+.giving-grid { font-size:13px; font-variant-numeric:tabular-nums; }
+.giving-grid th, .giving-grid td { padding:7px 8px; white-space:nowrap; }
+.giving-grid td:first-child, .giving-grid th:first-child { position:sticky; left:0; background:var(--panel); z-index:1; }
+.giving-grid .grid-totals th { background:var(--bg-base); color:var(--ink); }
+.grid-cell { cursor:pointer; border-radius:6px; }
+.grid-cell:hover { background:var(--pill); }
+.grid-cell.paid { color:var(--ok); font-weight:650; background:color-mix(in srgb, var(--ok) 9%, transparent); }
+.grid-cell.missed { color:var(--mute); }
 .list-more { display:flex; align-items:center; justify-content:center; gap:12px; margin:14px 0 2px; }
 .saved-backups { margin-top:18px; } .saved-backups > b { display:block; margin-bottom:6px; }
 .filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }

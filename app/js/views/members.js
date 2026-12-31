@@ -3,7 +3,7 @@ import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
 import { isXlsx, readXlsx } from '../xlsx.js';
 import { rowsToMemberRecords, planMemberImport, splitMinistryNames, matchMinistry, prettyMinistryName, normalizePhone, isValidEmail } from '../importers.js';
-import { TYPES as TX_TYPES, METHODS } from './finance.js';
+import { TYPES as TX_TYPES, METHODS, typesFor, givingTabsOf } from './finance.js';
 
 // 'inactive' covers a member who has simply stopped attending; 'deceased' is kept as its own,
 // separate status rather than folded into 'inactive' so reports and the members list can tell
@@ -297,7 +297,7 @@ export async function membersView(ctx) {
     // each its own line with its own subtotal, never combined into one grand total. Offering
     // (banked as a lump sum, not tracked as an individual's giving) and pledge payments (that's
     // Finance's own pledge-progress tracking) are left out.
-    const GIVING_REPORT_TYPES = ['welfare', 'tithe', 'donation'];
+    const GIVING_REPORT_TYPES = [...new Set(['welfare', 'tithe', 'donation', ...givingTabsOf(cs).map((g) => g.type)])];
     const givingSections = GIVING_REPORT_TYPES.map((type) => ({ type, entries: mine.filter((t) => t.type === type) })).filter((c) => c.entries.length > 0);
     const fullDetails = h('div', { class: 'full-only' },
       h('div', { class: 'grid' },
@@ -368,7 +368,7 @@ export async function membersView(ctx) {
         memberId: m.id, date: val(givingForm, 'date'), at: Date.now(), recordedBy: user.name });
       toast('Giving recorded'); rerender();
     } },
-      field('Type', h('select', { name: 'type' }, opts(GIVING_TYPES, 'tithe'))),
+      field('Type', h('select', { name: 'type' }, opts(typesFor(cs).filter((t) => t !== 'expense' && t !== 'pledge payment'), 'tithe'))),
       field('Amount', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0.01', required: true, inputmode: 'decimal' })),
       field('Method', h('select', { name: 'method' }, opts(METHODS))),
       field('Date', h('input', { name: 'date', type: 'date', value: today(), required: true })),

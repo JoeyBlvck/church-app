@@ -1,5 +1,6 @@
 import { h, field, val, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader, segmentDonut, genderSplit, printPage } from '../ui.js';
 import { icon } from '../icons.js';
+import { typesFor } from './finance.js';
 import { STATUSES } from './members.js';
 import { dayNameFor } from '../importers.js';
 import { printablesCard } from './printables.js';
@@ -20,9 +21,11 @@ export async function reportsView({ repo, user, ministries, members, households 
         h('tr', {}, h('td', { colspan: 3 }, h('b', {}, 'Total')), h('td', {}, h('b', {}, money(sum(rows, signedAmount)))))) : empty('No giving recorded for this year.'),
       h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => printPage() }, icon('print', { size: 15 }), 'Print / save as PDF'))));
   };
-  const allStatements = (y) => download(`giving-statements-${y}.csv`, toCsv([['member', 'phone', 'total given', 'tithe', 'offering', 'pledge payment', 'donation'],
+  // One column per giving type, including the church's own (Welfare, Building levy… from Finance -> Add tab).
+  const givingCols = typesFor(cs).filter((t) => t !== 'expense');
+  const allStatements = (y) => download(`giving-statements-${y}.csv`, toCsv([['member', 'phone', 'total given', ...givingCols],
     ...members.slice().sort(byName).map((m) => { const r = tx.filter((t) => t.memberId === m.id && t.type !== 'expense' && t.date.startsWith(y)); const by = (k) => sum(r.filter((t) => t.type === k), signedAmount);
-      return [m.name, m.phone, sum(r, signedAmount), by('tithe'), by('offering'), by('pledge payment'), by('donation')]; }).filter((r) => r[2] > 0)]), 'text/csv');
+      return [m.name, m.phone, sum(r, signedAmount), ...givingCols.map(by)]; }).filter((r) => r[2] > 0)]), 'text/csv');
 
   const memSel = h('select', { name: 'm' }, h('option', { value: '' }, 'Choose member…'), opts(members.slice().sort(byName).map((m) => [m.id, m.name])));
   const ySel = h('input', { type: 'number', value: year, min: 2000, max: 2100, style: 'max-width:110px' });

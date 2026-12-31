@@ -1,10 +1,15 @@
 import { h, field, val, opts, byName, sum, money, today, fmtDate, monthKey, modal, confirmDialog, toast, download, toCsv, empty, barChart, signedAmount, pdfHeader, dateKey, printPage } from '../ui.js';
 import { icon } from '../icons.js';
+import { givingRegister } from './giving.js';
 
 export const TYPES = ['tithe', 'offering', 'welfare', 'pledge payment', 'donation', 'expense'];
 export const METHODS = ['cash', 'mobile money', 'bank', 'cheque', 'card'];
 export const ACCOUNT_TYPES = ['bank', 'mobile money', 'cash', 'other'];
 const INCOME = (t) => t.type !== 'expense';
+// The church's own giving types (Finance -> + Add tab: Welfare, Building levy, Harvest…), kept in the
+// church settings as givingTabs: [{ name, type }]. typesFor() is every type a form should offer.
+export const givingTabsOf = (cs) => (cs?.givingTabs ?? []).filter((g) => g && g.type && g.name);
+export const typesFor = (cs) => [...new Set([...TYPES.filter((t) => t !== 'expense'), ...givingTabsOf(cs).map((g) => g.type), 'expense'])];
 
 // Module-level (not local to financeView) for the same reason members.js keeps
 // selectedMemberId/activeDetailTab this way: every save here (a transaction, a pledge, an
@@ -32,6 +37,8 @@ export async function financeView({ repo, user, ministries, members, rerender, i
   const [tx, pledges, accounts, funds, churchName, settingsList] = await Promise.all([repo.list('transactions'), isLeader ? [] : repo.list('pledges'),
     canManageFinance ? repo.list('accounts') : [], canManageFinance ? repo.list('funds') : [], repo.churchName(), repo.list('settings')]);
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
+  const allTypes = typesFor(cs), givingTabs = givingTabsOf(cs);
+  const canAddTabs = ['owner', 'admin'].includes(user.role); // tabs live in the church settings
   tx.sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
   const mName = Object.fromEntries(ministries.map((m) => [m.id, m.name]));
   const memName = Object.fromEntries(members.map((m) => [m.id, m.name]));
@@ -54,7 +61,7 @@ export async function financeView({ repo, user, ministries, members, rerender, i
     const memberSel = h('select', { name: 'memberId', disabled: voided }, h('option', { value: '' }, '— none —'), opts(members.slice().sort(byName).map((m) => [m.id, m.name]), t.memberId));
     const pledgeSel = h('select', { name: 'pledgeId', disabled: voided });
     const pledgeBox = field('Towards pledge', pledgeSel);
-    const typeSel = h('select', { name: 'type', disabled: voided }, opts(TYPES, t.type ?? 'tithe'));
+    const typeSel = h('select', { name: 'type', disabled: voided }, opts([...new Set([...allTypes, t.type ?? 'tithe'])], t.type ?? 'tithe'));
     // Which account it landed in / which fund it's designated for — both optional, and only
     // offered to whoever can actually see the Accounts & Funds tab (see canManageFinance above);
     // a leader still posts their own ministry's transactions exactly as before, just without
@@ -230,7 +237,7 @@ export async function financeView({ repo, user, ministries, members, rerender, i
       h('div', { class: 'card' }, h('b', {}, 'Income, last 6 months'), barChart(chart, { format: (v) => (v >= 1000 ? Math.round(v / 1000) + 'k' : Math.round(v)) })),
       h('div', { class: 'card' }, h('div', { class: 'filters' },
         h('input', { type: 'date', value: state.from, onchange: (e) => { state.from = e.target.value || state.from; drawTx(); }, 'aria-label': 'From' }), h('input', { type: 'date', value: state.to, onchange: (e) => { state.to = e.target.value || state.to; drawTx(); }, 'aria-label': 'To' }),
-        h('select', { onchange: (e) => { state.type = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All types'), opts(TYPES, state.type)),
+        h('select', { onchange: (e) => { state.type = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All types'), opts(allTypes, state.type)),
         !isLeader && ministries.length > 0 && h('select', { onchange: (e) => { state.ministry = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All ministries'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), state.ministry)),
         // Redrawing replaces this box too, so the cursor is put back where it was -- otherwise only the first letter typed would stick.
         h('input', { type: 'search', placeholder: 'Search member / note', value: state.qText, oninput: (e) => {
@@ -258,12 +265,37 @@ export async function financeView({ repo, user, ministries, members, rerender, i
           h('td', {}, h('div', { class: 'meter' }, h('i', { style: `width:${pct}%` })), h('span', { class: 'hint' }, `${pct}%`))); }))) : empty('No pledges yet. Record what members promise to give, then tag payments against them.')));
   };
 
-  const TAB_LABEL = { pledges: 'Pledges', accounts: 'Accounts & Funds' };
-  const TAB_DRAW = { transactions: drawTx, pledges: drawPledges, accounts: drawAccounts };
-  const tabKeys = ['transactions', ...(isLeader ? [] : ['pledges']), ...(canManageFinance ? ['accounts'] : [])];
+  // Tithes, and each giving type the church added, get a member-by-member register (views/giving.js).
+  const registerTab = (type, label, removable) => () => body.replaceChildren(givingRegister({ repo, user, members, ministries, tx, accounts, type, label, rerender,
+    onRemove: removable && canAddTabs ? async () => {
+      if (!(await confirmDialog(`Remove the ${label} tab? Everything already recorded as ${label} stays in Income & expenses, statements and reports.`, 'Remove tab'))) return;
+      await repo.save('settings', { ...cs, id: 'church', givingTabs: givingTabs.filter((g) => g.type !== type) }); financeTab = 'transactions'; toast(`${label} tab removed`); rerender();
+    } : null }));
+  const addTab = () => {
+    const f = h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      const name = val(f, 'name').replace(/\s+/g, ' ').trim(), type = name.toLowerCase();
+      if (!name) return;
+      if (['tithe', 'tithes', 'expense', 'expenses'].includes(type) || givingTabs.some((g) => g.type === type)) return toast(`There is already a ${name} tab.`, 'err');
+      try { await repo.save('settings', { ...cs, id: 'church', givingTabs: [...givingTabs, { name, type }] }); dlg.close(); financeTab = `giving:${type}`; toast(`${name} tab added`); rerender(); }
+      catch (ex) { toast(ex.message, 'err'); }
+    } },
+      h('p', { class: 'hint' }, 'A giving type with its own page, like Tithes: every member with an amount box for Sunday entry, and a year grid. It also shows in the type lists, statements and reports.'),
+      field('Name', h('input', { name: 'name', required: true, maxlength: 40, placeholder: 'e.g. Welfare, Building levy, Harvest', autocomplete: 'off' })),
+      h('div', { class: 'actions suggestion-chips' }, ['Welfare', 'Building levy', 'Harvest', 'Missions', 'Children\'s church'].filter((n) => !givingTabs.some((g) => g.type === n.toLowerCase()))
+        .map((n) => h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { f.elements.name.value = n; } }, n))),
+      h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Add tab')));
+    const dlg = modal('Add a giving tab', f);
+    f.elements.name.focus();
+  };
+  const TAB_LABEL = { pledges: 'Pledges', accounts: 'Accounts & Funds', tithes: 'Tithes', ...Object.fromEntries(givingTabs.map((g) => [`giving:${g.type}`, g.name])) };
+  const TAB_DRAW = { transactions: drawTx, pledges: drawPledges, accounts: drawAccounts, tithes: registerTab('tithe', 'Tithe', false),
+    ...Object.fromEntries(givingTabs.map((g) => [`giving:${g.type}`, registerTab(g.type, g.name, true)])) };
+  const tabKeys = ['transactions', ...(canManageFinance ? ['tithes', ...givingTabs.map((g) => `giving:${g.type}`)] : []), ...(isLeader ? [] : ['pledges']), ...(canManageFinance ? ['accounts'] : [])];
   if (!tabKeys.includes(financeTab)) financeTab = 'transactions'; // e.g. role changed since the tab was last set
   const tabs = h('div', { class: 'tabs' });
-  const drawTabs = () => tabs.replaceChildren(...tabKeys.map((k) => h('button', { class: financeTab === k ? 'on' : '', onclick: () => { financeTab = k; drawTabs(); TAB_DRAW[k](); } }, TAB_LABEL[k] ?? (isLeader ? 'Ministry finance' : 'Income & expenses'))));
+  const drawTabs = () => tabs.replaceChildren(...tabKeys.map((k) => h('button', { class: financeTab === k ? 'on' : '', onclick: () => { financeTab = k; drawTabs(); TAB_DRAW[k](); } }, TAB_LABEL[k] ?? (isLeader ? 'Ministry finance' : 'Income & expenses'))),
+    canAddTabs && h('button', { type: 'button', class: 'tab-add', title: 'Add a giving tab (Welfare, Building levy…)', onclick: addTab }, icon('plus', { size: 13 }), 'Add tab'));
   drawTabs(); TAB_DRAW[financeTab]();
   return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Finance'), h('div', { class: 'actions' }, !isLeader && h('button', { class: 'btn ghost', onclick: () => pledgeForm() }, icon('plus', { size: 15 }), 'Pledge'), h('button', { class: 'btn', 'data-quick': 'record-giving', onclick: () => txForm() }, icon('plus', { size: 15 }), 'Record'))), tabs, body);
 }
