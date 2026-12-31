@@ -22,9 +22,11 @@ export function sessionsEditor({ start, end, sessions, dayChoices = [], graceMin
     const name = h('input', { class: 'session-name', placeholder: 'e.g. Morning session', value: x.name ?? '', maxlength: 40, autocomplete: 'off', 'aria-label': 'Session name' });
     const st = timePicker(`ses${id}-start`, x.start ?? ''), en = timePicker(`ses${id}-end`, x.end ?? '');
     const dayBox = h('div', { class: 'session-days' });
-    const picked = new Set(x.days?.length ? x.days : []);
+    // Nothing is ticked for a new session: the days it is held on are ticked by hand. A session saved
+    // before with no days of its own was held on every day, so those show all ticked.
+    const picked = new Set(x.days?.length ? x.days : x.saved ? days : []);
     const drawDays = () => dayBox.replaceChildren(...days.map((d) => h('label', { class: 'check' },
-      h('input', { type: 'checkbox', value: d, checked: !picked.size || picked.has(d), onchange: (e) => { if (!picked.size) days.forEach((y) => picked.add(y)); if (e.target.checked) picked.add(d); else picked.delete(d); } }), ' ', d.slice(0, 3))));
+      h('input', { type: 'checkbox', value: d, checked: picked.has(d), onchange: (e) => { if (e.target.checked) picked.add(d); else picked.delete(d); } }), ' ', d.slice(0, 3))));
     const remove = h('button', { type: 'button', class: 'icon-btn session-remove', title: 'Remove this session', 'aria-label': 'Remove this session' }, icon('trash', { size: 14 }));
     const el = h('div', { class: 'session-row' },
       h('div', { class: 'session-name-wrap' }, h('label', {}, 'Session'), name),
@@ -52,7 +54,7 @@ export function sessionsEditor({ start, end, sessions, dayChoices = [], graceMin
   };
   const valueOf = (picker) => picker.querySelector('input[type=hidden]').value;
 
-  (sessions?.length ? sessions : [{ start, end }]).forEach((x) => addRow(x));
+  (sessions?.length ? sessions.map((x) => ({ ...x, saved: true })) : [{ start, end, saved: !!start }]).forEach((x) => addRow(x));
 
   return {
     el: h('div', { class: 'sessions-editor' }, list, h('div', { class: 'sessions-foot' }, addBtn, hint)),
@@ -61,13 +63,13 @@ export function sessionsEditor({ start, end, sessions, dayChoices = [], graceMin
     // { start, end, sessions } to save, or { error }.
     read() {
       const out = rows.map((r) => ({ key: r.key, name: r.name.value.replace(/\s+/g, ' ').trim(), start: valueOf(r.st) || undefined, end: valueOf(r.en) || undefined,
-        days: r.picked.size && days.some((d) => !r.picked.has(d)) ? days.filter((d) => r.picked.has(d)) : undefined }));
+        days: days.every((d) => r.picked.has(d)) ? undefined : days.filter((d) => r.picked.has(d)) }));
       for (const x of out) if (badTimeRange(x.start, x.end)) return { error: `${x.name || 'It'} ends at ${fmtTime(x.end)}, which is not after it starts (${fmtTime(x.start)}). Check AM / PM.` };
       if (out.length === 1) return { start: out[0].start, end: out[0].end, sessions: undefined };
       for (const x of out) {
         if (!x.start) return { error: `Pick a start time for ${x.name || 'each session'}.` };
         if (!x.name) x.name = nameFor(x.start);
-        if (x.days && !x.days.length) return { error: `Tick at least one day for ${x.name}.` };
+        if (x.days && !x.days.length) return { error: `Tick the days ${x.name} is held on.` };
       }
       const seen = new Set(); for (const x of out) { const k = x.name.toLowerCase(); if (seen.has(k)) return { error: `Two sessions are both called "${x.name}". Give each its own name.` }; seen.add(k); }
       const sorted = out.slice().sort((a, b) => a.start.padStart(5, '0').localeCompare(b.start.padStart(5, '0')));

@@ -350,7 +350,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
       // decorative watermark icon — the two don't compete for the same space. The gradient
       // itself is unaffected either way: it's .dash-hero's own background, painted underneath.
       cs.heroImage
-        ? h('div', { class: 'dash-hero-photo', style: `background-image:url(${cs.heroImage});opacity:${(cs.heroImageOpacity ?? 35) / 100}` })
+        ? h('div', { class: 'dash-hero-photo', style: `background-image:url(${cs.heroImage});background-position:${cs.heroImagePosX ?? 50}% ${cs.heroImagePosY ?? 50}%;transform-origin:${cs.heroImagePosX ?? 50}% ${cs.heroImagePosY ?? 50}%;transform:scale(${(cs.heroImageZoom ?? 100) / 100});opacity:${(cs.heroImageOpacity ?? 35) / 100}` })
         : h('div', { class: 'dash-hero-watermark' }, icon('church', { size: 170 })),
       h('div', { class: 'dash-hero-top' },
         heroBadge,

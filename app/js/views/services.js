@@ -48,10 +48,11 @@ async function carryOverServiceTimes(repo, cs, services) {
 export async function servicesView(args) {
   const { repo, user, members, ministries = [], rerender } = args;
   const [servicesRaw, att, settingsList] = await Promise.all([repo.list('services'), repo.list('attendance'), repo.list('settings')]);
+  const progs = await repo.list('programmes').catch(() => []);
   if (['owner', 'admin', 'secretary'].includes(user.role)) {
-    const progs = await repo.list('programmes').catch(() => []);
     if (await rollYearlyProgrammes(repo, progs, servicesRaw).catch(() => false)) return servicesView(args);
   }
+  const progImage = (sp) => (sp.programmeId && progs.find((x) => x.id === sp.programmeId)?.image) || null;
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const canManage = ['owner', 'admin', 'secretary'].includes(user.role);
   if (['owner', 'admin'].includes(user.role) && await carryOverServiceTimes(repo, cs, servicesRaw)) { rerender(); return h('div'); }
@@ -237,7 +238,8 @@ export async function servicesView(args) {
     const dates = slots, held = heldSlots, byDate = { get: (x) => recOf(x) }, best = bestSlot;
     const late = lateBy(sp);
     const hero = h('div', { class: 'profile-hero ministry-page-hero special-hero' },
-      h('div', { class: 'profile-photo ministry-hero-logo' }, icon('trophy', { size: 34 })),
+      // A programme's own logo or flyer, when it has one, in place of the trophy.
+      h('div', { class: `profile-photo ministry-hero-logo ${progImage(sp) ? 'has-image' : ''}` }, progImage(sp) ? h('img', { src: progImage(sp), alt: '' }) : icon('trophy', { size: 34 })),
       h('div', { class: 'profile-who' },
         h('h2', {}, sp.name),
         h('div', { class: 'profile-sub' }, [dateRange(sp), daysLabel(sp), timeRange(sp), sp.place, sp.leader && `Speaker: ${sp.leader}`].filter(Boolean).join(' · ')),

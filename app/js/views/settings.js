@@ -61,13 +61,38 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
   // fully hidden, no matter what the slider is set to.
   let heroImage = cs.heroImage ?? null;
   const heroOpacityOut = h('output', {}, `${cs.heroImageOpacity ?? 35}%`);
+  // Where the photo sits in the header: up / down and left / right (0-100%, 50 = centred). A small copy
+  // of the header shows it as it will look, and the photo can also be dragged in it.
+  let posX = cs.heroImagePosX ?? 50, posY = cs.heroImagePosY ?? 50, zoom = cs.heroImageZoom ?? 100;
+  const heroPreviewPhoto = h('div', { class: 'hero-preview-photo' });
+  const heroPreview = h('div', { class: 'hero-preview', title: 'Drag the photo to move it' }, heroPreviewPhoto, h('span', { class: 'hero-preview-name' }, church || 'Church name'));
+  const posXIn = h('input', { type: 'range', min: 0, max: 100, value: posX, disabled: !heroImage, 'aria-label': 'Move the photo left or right', oninput: (e) => { posX = Number(e.target.value); drawPreview(); } });
+  const posYIn = h('input', { type: 'range', min: 0, max: 100, value: posY, disabled: !heroImage, 'aria-label': 'Move the photo up or down', oninput: (e) => { posY = Number(e.target.value); drawPreview(); } });
+  const zoomIn = h('input', { type: 'range', min: 100, max: 300, step: 5, value: zoom, disabled: !heroImage, 'aria-label': 'Zoom the photo', oninput: (e) => { zoom = Number(e.target.value); drawPreview(); } });
+  const drawPreview = () => {
+    heroPreview.hidden = !heroImage;
+    heroPreviewPhoto.style.backgroundImage = heroImage ? `url(${heroImage})` : '';
+    heroPreviewPhoto.style.backgroundPosition = `${posX}% ${posY}%`;
+    heroPreviewPhoto.style.transformOrigin = `${posX}% ${posY}%`; heroPreviewPhoto.style.transform = `scale(${zoom / 100})`; zoomIn.value = zoom;
+    heroPreviewPhoto.style.opacity = String((Number(heroOpacityInput?.value ?? cs.heroImageOpacity ?? 35)) / 100);
+    posXIn.value = posX; posYIn.value = posY;
+  };
+  // Dragging the photo: moving it down shows more of its top, like sliding a picture behind a frame.
+  heroPreview.addEventListener('pointerdown', (e) => {
+    if (!heroImage) return;
+    const r = heroPreview.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, px = posX, py = posY;
+    heroPreview.setPointerCapture(e.pointerId); heroPreview.classList.add('dragging');
+    const move = (ev) => { posX = Math.min(100, Math.max(0, Math.round(px - ((ev.clientX - x0) / r.width) * 100))); posY = Math.min(100, Math.max(0, Math.round(py - ((ev.clientY - y0) / r.height) * 100))); drawPreview(); };
+    const up = () => { heroPreview.removeEventListener('pointermove', move); heroPreview.classList.remove('dragging'); };
+    heroPreview.addEventListener('pointermove', move); heroPreview.addEventListener('pointerup', up, { once: true }); heroPreview.addEventListener('pointercancel', up, { once: true });
+  });
   const heroOpacityInput = h('input', { name: 'heroOpacity', type: 'range', min: 0, max: 70, value: cs.heroImageOpacity ?? 35, disabled: !heroImage,
-    oninput: (e) => { heroOpacityOut.textContent = `${e.target.value}%`; } });
+    oninput: (e) => { heroOpacityOut.textContent = `${e.target.value}%`; drawPreview(); } });
   const churchForm = h('form', { onsubmit: async (e) => { e.preventDefault();
     try {
       await repo.save('settings', { ...cs, id: 'church', logo: logo ?? undefined, motto: val(churchForm, 'motto'),
         location: val(churchForm, 'location'), district: val(churchForm, 'district'), region: val(churchForm, 'region'),
-        heroImage: heroImage ?? undefined, heroImageOpacity: Number(val(churchForm, 'heroOpacity')) });
+        heroImage: heroImage ?? undefined, heroImageOpacity: Number(val(churchForm, 'heroOpacity')), heroImagePosX: posX, heroImagePosY: posY, heroImageZoom: zoom });
       toast('Church profile updated'); rerender();
     } catch (ex) { toast(ex.message, 'err'); }
   } },
@@ -77,10 +102,19 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
       field('Location', h('input', { name: 'location', value: cs.location ?? '', placeholder: 'e.g. Adenta' })),
       field('District', h('input', { name: 'district', value: cs.district ?? '', placeholder: 'e.g. Adenta Municipal' })),
       field('Region', h('select', { name: 'region' }, h('option', { value: '' }, '— select —'), opts(GHANA_REGIONS, cs.region ?? '')))),
-    photoPicker(heroImage, (p) => { heroImage = p; heroOpacityInput.disabled = !p; }, { label: 'Dashboard background photo (optional)', compress: { maxSize: 960, maxBytes: 600 * 1024 } }),
+    photoPicker(heroImage, (p) => { heroImage = p; heroOpacityInput.disabled = posXIn.disabled = posYIn.disabled = zoomIn.disabled = !p; if (p) { posX = 50; posY = 50; zoom = 100; } drawPreview(); }, { label: 'Dashboard background photo (optional)', compress: { maxSize: 960, maxBytes: 600 * 1024 } }),
     field('Background photo strength', h('div', { style: 'display:flex;align-items:center;gap:10px;max-width:320px' }, heroOpacityInput, heroOpacityOut),
       "How much of the photo shows through the dashboard header, behind the gradient — the gradient's colour always stays on top."),
+    field('Photo position', h('div', { class: 'hero-pos' },
+      heroPreview,
+      h('div', { class: 'hero-pos-sliders' },
+        h('label', {}, h('span', {}, 'Up / down'), posYIn),
+        h('label', {}, h('span', {}, 'Left / right'), posXIn),
+        h('label', {}, h('span', {}, 'Zoom'), zoomIn),
+        h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { posX = 50; posY = 50; zoom = 100; drawPreview(); } }, 'Reset'))),
+      'Choose which part of the photo shows in the Home header: drag the photo in the small header, or use the sliders (zoom in to move it left or right). Save to keep it.'),
     h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save church profile')));
+  drawPreview();
   const churchCard = canManageChurch
     ? h('div', { class: 'card' }, h('b', {}, 'Church profile'), h('p', { class: 'hint' }, 'Shown in the sidebar and on printed reports.'), churchForm)
     : (cs.logo || cs.motto || cs.location || cs.district || cs.region) && h('div', { class: 'card' }, h('b', {}, 'Church profile'),

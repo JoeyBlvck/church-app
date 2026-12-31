@@ -1,7 +1,7 @@
 // Annual programme calendar: a short list of church-wide events (Harvest, Watch Night,
 // Annual Convention…), each optionally repeating every year on the same date. The
 // dashboard shows whichever of these fall within the next two weeks, with a countdown.
-import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage, memberChoices } from '../ui.js';
+import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage, memberChoices, photoPicker } from '../ui.js';
 import { icon } from '../icons.js';
 import { fmtTime } from '../ui.js';
 import { sessionsEditor, timesLabel } from '../sessions.js';
@@ -145,7 +145,8 @@ export async function programmesView({ repo, user, members, rerender, go }) {
     draw();
     detailPane.replaceChildren(...[
       h('div', { class: 'prog-detail-head' },
-        h('div', {}, h('h2', {}, p.name),
+        p.image && h('button', { type: 'button', class: 'prog-image', title: 'See the flyer', onclick: () => modal(p.name, h('img', { class: 'prog-image-full', src: p.image, alt: p.name }), { wide: true }) }, h('img', { src: p.image, alt: '' })),
+        h('div', { class: 'prog-detail-text' }, h('h2', {}, p.name),
           h('div', { class: 'hint' }, [p.occ.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }), p.location, p.recurring && 'Every year'].filter(Boolean).join(' · ')),
           h('span', { class: `pill ${p.days >= 0 && p.days <= 1 ? 'warn' : p.days < 0 ? 'muted' : ''}` }, p.days < 0 ? `Held ${fmtDate(dateKey(p.occ))}` : countdownLabel(p.days))),
         h('div', { class: 'actions' }, actions)),
@@ -162,6 +163,7 @@ export async function programmesView({ repo, user, members, rerender, go }) {
     listBox.replaceChildren(...rows.map((p) => {
       const c = regCounts(p.id);
       return h('li', { class: `prog-row ${p.id === selectedProgrammeId ? 'selected' : ''}`, onclick: () => { selectedProgrammeId = p.id; drawList(); renderDetail(p); } },
+        p.image && h('img', { class: 'prog-thumb', src: p.image, alt: '' }),
         h('div', { class: 'prog-row-who' }, h('b', {}, p.name), h('span', { class: 'hint' }, fmtDate(dateKey(p.occ)))),
         p.recurring && h('span', { class: 'prog-yearly', title: 'Every year' }, icon('sync', { size: 14 })),
         h('span', { class: 'prog-badge', title: progTab === 'previous' ? 'Attended / signed up' : 'Signed up' }, progTab === 'previous' && c.total ? `${c.attended}/${c.total}` : String(c.total)));
@@ -193,16 +195,19 @@ export async function programmesView({ repo, user, members, rerender, go }) {
 
   const editForm = (p = {}) => {
     // The weekdays its days fall on (a Friday to Monday convention: Fri, Sat, Sun, Mon), for the sessions' "Held on".
-    // "Held on": Monday to Sunday, always all seven, to tick the days it is held. Until someone ticks a box
-    // the ticks follow its date and "Runs for" (a 3-day convention from Friday: Fri, Sat, Sun).
+    // "Held on": Monday to Sunday, always all seven, with nothing ticked: the days it is held are ticked
+    // by hand. (A programme saved before this choice existed shows the days it ran on.)
     const MON_FIRST = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const weekdaysOf = (date, n) => { if (!date) return []; const out = new Set(); for (let i = 0; i < Math.min(n, 7); i++) { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() + i); out.add(DAY_NAMES[d.getDay()]); } return MON_FIRST.filter((x) => out.has(x)); };
-    let heldTouched = !!p.heldDays?.length;
-    const heldStart = p.heldDays?.length ? p.heldDays : weekdaysOf(p.date, sessionDaysOf(p));
+    const heldStart = p.heldDays?.length ? p.heldDays : p.id && p.takeAttendance ? weekdaysOf(p.date, sessionDaysOf(p)) : [];
     const heldBoxes = MON_FIRST.map((d) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'heldDays', value: d, checked: heldStart.includes(d) }), ' ', d.slice(0, 3)));
     const ticked = () => heldBoxes.map((l) => l.querySelector('input')).filter((x) => x.checked).map((x) => x.value);
     const datesHint = h('div', { class: 'hint' });
     const times = sessionsEditor({ start: p.start, end: p.end, sessions: p.sessions, dayChoices: heldStart, graceMinutes: grace });
+    // Its logo or flyer: shrunk on the way in (at most 900 pixels and about 300 KB, whatever size the
+    // file was), so it shows sharply but stays light to keep and to load.
+    let image = p.image ?? null;
+    const imagePick = photoPicker(image, (x) => { image = x; }, { label: 'Logo or flyer (optional)', fit: 'contain', compress: { maxSize: 900, maxBytes: 300 * 1024 } });
     const dlg = modal(p.id ? 'Edit programme' : 'New programme', h('form', { onsubmit: async (e) => {
       e.preventDefault(); const f = e.target;
       const take = f.elements.takeAttendance.checked;
@@ -210,7 +215,7 @@ export async function programmesView({ repo, user, members, rerender, go }) {
       const t = take ? times.read() : { start: p.start, end: p.end, sessions: p.sessions };
       if (t.error) return toast(t.error, 'err');
       const rec = { ...p, name: val(f, 'name'), date: val(f, 'date'), recurring: f.elements.recurring.checked,
-        location: val(f, 'location'), notes: val(f, 'notes'), takeAttendance: take,
+        location: val(f, 'location'), notes: val(f, 'notes'), image: image ?? undefined, takeAttendance: take,
         start: t.start, end: t.end, sessions: t.sessions,
         sessionDays: take ? sessionDaysOf({ sessionDays: val(f, 'sessionDays') }) : p.sessionDays, heldDays: take ? ticked() : p.heldDays };
       try {
@@ -227,6 +232,7 @@ export async function programmesView({ repo, user, members, rerender, go }) {
         field('Location', h('input', { name: 'location', value: p.location ?? '', placeholder: 'Main auditorium' }))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'recurring', checked: p.recurring ?? false }), 'Repeats every year on this date'),
       field('Notes', h('textarea', { name: 'notes', rows: 2 }, p.notes ?? '')),
+      imagePick,
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'takeAttendance', checked: !!p.takeAttendance }), 'Take attendance and clock-in for this programme'),
       h('div', { class: 'prog-session' },
         h('p', { class: 'hint' }, 'Clock-in scans on its dates count for this programme instead of the usual service, and its start time decides who is late. It shows in Services under Special weeks.'),
@@ -241,13 +247,12 @@ export async function programmesView({ repo, user, members, rerender, go }) {
     const form = dlg.el?.querySelector('form');
     const redays = () => {
       const date = form.elements.date.value, n = sessionDaysOf({ sessionDays: form.elements.sessionDays.value });
-      if (!heldTouched) { const auto = weekdaysOf(date, n); heldBoxes.forEach((l) => { const x = l.querySelector('input'); x.checked = auto.includes(x.value); }); }
       times.setDayChoices(ticked());
       // The actual dates, so it is plain what "Runs for" and the ticks add up to.
       const ds = date ? programmeDates({ date, recurring: form.elements.recurring.checked, sessionDays: n, heldDays: ticked() }) : [];
-      datesHint.textContent = ds.length ? `Dates: ${ds.map((d) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })).join(', ')}` : '';
+      datesHint.textContent = !ticked().length ? 'Tick the days it is held on.' : ds.length ? `Dates: ${ds.map((d) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })).join(', ')}` : '';
     };
-    heldBoxes.forEach((l) => l.querySelector('input').addEventListener('change', () => { heldTouched = true; redays(); }));
+    heldBoxes.forEach((l) => l.querySelector('input').addEventListener('change', redays));
     form?.elements.date.addEventListener('change', redays); form?.elements.sessionDays.addEventListener('input', redays); form?.elements.recurring.addEventListener('change', redays); redays();
   };
 

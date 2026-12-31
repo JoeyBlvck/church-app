@@ -1594,3 +1594,23 @@ ul.session-late { margin:4px 0 0; padding-left:18px; }
 .export-fields { margin:8px 0 14px; }
 .export-table { width:100%; font-size:13px; }
 .export-table td, .export-table th { padding:6px 8px; }
+/* Settings -> Church profile: where the Home header's background photo sits */
+.hero-pos { display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(200px, 1fr); gap:14px; align-items:center; }
+.hero-preview { position:relative; aspect-ratio:5.5 / 1; min-height:70px; border-radius:12px; overflow:hidden; cursor:grab; touch-action:none; user-select:none;
+  background:linear-gradient(120deg, color-mix(in srgb, var(--primary) 85%, #000), var(--primary)); }
+.hero-preview.dragging { cursor:grabbing; }
+.hero-preview-photo { position:absolute; inset:0; background-size:cover; background-repeat:no-repeat; }
+.hero-preview-name { position:absolute; left:14px; bottom:10px; color:#fff; font-weight:750; font-size:14px; text-shadow:0 1px 3px rgba(0,0,0,.3); }
+.hero-pos-sliders { display:grid; gap:8px; }
+.hero-pos-sliders label { display:grid; gap:2px; font-size:12px; font-weight:650; color:var(--mute); text-transform:none; letter-spacing:0; }
+.hero-pos-sliders .btn { justify-self:start; }
+@media (max-width:760px) { .hero-pos { grid-template-columns:1fr; } }
+/* Programmes: a programme's logo or flyer */
+.prog-detail-head { align-items:flex-start; }
+.prog-image { flex:none; width:96px; height:96px; padding:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--panel); cursor:zoom-in; margin-right:14px; }
+.prog-image img { width:100%; height:100%; object-fit:cover; display:block; }
+.prog-detail-text { flex:1 1 auto; min-width:0; }
+.prog-image-full { display:block; max-width:100%; max-height:75vh; margin:0 auto; border-radius:10px; }
+.prog-thumb { width:34px; height:34px; border-radius:8px; object-fit:cover; flex:none; }
+.ministry-hero-logo.has-image { padding:0; overflow:hidden; background:#fff; }
+.ministry-hero-logo.has-image img { width:100%; height:100%; object-fit:cover; display:block; }
