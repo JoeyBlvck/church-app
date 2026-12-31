@@ -182,7 +182,7 @@ function globalSearchBar(tabs, members, ministries, programmes, notices) {
     if (!q) return setOpen(false);
     const groups = [];
     if (canSearch.members) {
-      const hits = members.filter((m) => `${m.name} ${m.phone ?? ''} ${m.email ?? ''}`.toLowerCase().includes(q)).slice(0, 4)
+      const hits = members.filter((m) => `${m.name} ${m.phone ?? ''} ${m.phone2 ?? ''} ${m.email ?? ''}`.toLowerCase().includes(q)).slice(0, 4)
         .map((m) => ({ primary: m.name, secondary: m.phone || m.email || m.status,
           onSelect: () => { pendingMemberQuery = m.name; setTab('members'); render(); } }));
       if (hits.length) groups.push({ type: 'members', label: 'Members', items: hits });

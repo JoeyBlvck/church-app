@@ -197,8 +197,9 @@ export function toast(msg, kind = 'ok') {
 // full profile, where two-column stat/kv grids otherwise get squeezed into one narrow column.
 // Both fall back to a full-width bottom sheet on phone (see the max-width:760px rule in
 // style.css) — the size option only changes anything on a screen wide enough to show it.
-export function modal(title, body, { wide = false, xwide = false } = {}) {
-  const close = () => { back.classList.add('closing'); setTimeout(() => back.remove(), 140); document.removeEventListener('keydown', esc); };
+export function modal(title, body, { wide = false, xwide = false, onClose } = {}) {
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; back.classList.add('closing'); setTimeout(() => back.remove(), 140); document.removeEventListener('keydown', esc); onClose?.(); };
   const esc = (e) => e.key === 'Escape' && close();
   const back = h('div', { class: 'backdrop', onclick: (e) => e.target === back && close() },
     h('div', { class: `modal ${xwide ? 'xwide' : wide ? 'wide' : ''}`, role: 'dialog', 'aria-label': title },

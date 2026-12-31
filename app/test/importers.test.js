@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowsToMemberRecords, matchMemberRow, planMemberImport, extractAttendanceEntries, matchIdentifier, planAttendanceImport,
+import { rowsToMemberRecords, normalizePhone, isValidEmail, matchMemberRow, planMemberImport, extractAttendanceEntries, matchIdentifier, planAttendanceImport,
   looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, dayNameFor, attendanceTargetForDay, parseClockMinutes, serviceStartFor, mergeArrivals,
   parseDateLoose, splitMinistryNames, matchMinistry, prettyMinistryName } from '../js/importers.js';
 
@@ -85,7 +85,12 @@ test('phone numbers: a lost leading 0 is restored, two run-together numbers are 
   assert.equal(p('243477381.0').phone, '0243477381');
   assert.equal(p('024 123 4567').phone, '024 123 4567'); // already fine: left exactly as typed
   const two = p('05481427130548142714');
-  assert.equal(two.phone, '0548142713'); assert.match(two.notes, /Other number: 0548142714/);
+  assert.equal(two.phone, '0548142713'); assert.equal(two.phone2, '0548142714');
+  const slash = p('0241234567 / 0551234567');
+  assert.equal(slash.phone, '0241234567'); assert.equal(slash.phone2, '0551234567'); assert.equal(slash.issues, undefined);
+  assert.equal(p('241234567,551234567').phone2, '0551234567');
+  const excelPair = p('2434773810024370200'); // two numbers an .xlsx stored as one big number
+  assert.equal(excelPair.phone, '0243477381'); assert.equal(excelPair.issues[0].field, 'phone2'); assert.equal(excelPair.issues[0].start, '00243702');
   const lost = p('2.43477381002437e+18');
   assert.equal(lost.phone, undefined); assert.equal(lost.issues[0].field, 'phone');
 });
@@ -342,4 +347,22 @@ test('planHikvisionImport carries each person\'s first arrival per day, only whe
   const plan = planHikvisionImport(entries, []);
   assert.deepEqual(plan.days[0].first, { 'new:1': 480 });
   assert.equal('first' in planHikvisionImport([{ date: '2025-01-02', name: 'B', jobNo: '2' }], []).days[0], false);
+});
+
+test('problems keep what was typed, for the review window', () => {
+  const r = (cols) => rowsToMemberRecords([FORM_HEADER, formRow(cols)])[0];
+  const y = r({ 'DATE OF BIRTH': '1996' });
+  assert.equal(y.birthday, undefined); assert.equal(y.issues[0].field, 'birthday'); assert.equal(y.issues[0].year, '1996'); assert.match(y.issues[0].message, /only the year/);
+  const e = r({ 'E-MAIL': 'ankrahrichmond2001' });
+  assert.equal(e.issues[0].field, 'email'); assert.equal(e.issues[0].value, 'ankrahrichmond2001');
+});
+
+test('normalizePhone and isValidEmail (used when fixing an upload)', () => {
+  assert.equal(normalizePhone('24 123 4567'), '0241234567');
+  assert.equal(normalizePhone('+233 24 123 4567'), '0241234567');
+  assert.equal(normalizePhone(''), '');
+  assert.equal(normalizePhone('hello'), null);
+  assert.equal(isValidEmail('kofi@gmail.com'), true);
+  assert.equal(isValidEmail('kofi@gmail'), false);
+  assert.equal(isValidEmail('kofigmail.com'), false);
 });

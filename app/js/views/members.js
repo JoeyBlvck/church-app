@@ -2,7 +2,7 @@ import { h, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthda
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
 import { isXlsx, readXlsx } from '../xlsx.js';
-import { rowsToMemberRecords, planMemberImport, splitMinistryNames, matchMinistry, prettyMinistryName } from '../importers.js';
+import { rowsToMemberRecords, planMemberImport, splitMinistryNames, matchMinistry, prettyMinistryName, normalizePhone, isValidEmail } from '../importers.js';
 import { TYPES as TX_TYPES, METHODS } from './finance.js';
 
 // 'inactive' covers a member who has simply stopped attending; 'deceased' is kept as its own,
@@ -51,7 +51,7 @@ export function memberForm({ repo, user, ministries, households, member = {}, on
       const hh = households.find((x) => x.id === householdId);
       if (hh && hh.address !== val(f, 'address')) await repo.save('households', { ...hh, address: val(f, 'address') });
     }
-    const id = await repo.save('members', { ...member, name: val(f, 'name'), phone: val(f, 'phone'), email: val(f, 'email'),
+    const id = await repo.save('members', { ...member, name: val(f, 'name'), phone: val(f, 'phone'), phone2: val(f, 'phone2'), email: val(f, 'email'),
       gender: val(f, 'gender'), birthday: val(f, 'birthday'), status: val(f, 'status'), joined: val(f, 'joined') || today(),
       householdId, notes: val(f, 'notes'), ministryIds,
       hometown: val(f, 'hometown'), maritalStatus: val(f, 'maritalStatus'), children: val(f, 'children'), occupation: val(f, 'occupation'),
@@ -63,6 +63,7 @@ export function memberForm({ repo, user, ministries, households, member = {}, on
     h('div', { class: 'row' },
       field('Full name *', h('input', { name: 'name', required: true, value: member.name ?? '', autocomplete: 'off' })),
       field('Phone', h('input', { name: 'phone', type: 'tel', value: member.phone ?? '', placeholder: '024 123 4567' })),
+      field('Other phone', h('input', { name: 'phone2', type: 'tel', value: member.phone2 ?? '', placeholder: 'A second number, if any' })),
       field('Email', h('input', { name: 'email', type: 'email', value: member.email ?? '' })),
       field('Gender', h('select', { name: 'gender' }, opts(GENDERS.map((g) => [g, g || '—']), member.gender ?? ''))),
       field('Birthday', h('input', { name: 'birthday', type: 'date', value: member.birthday ?? '' })),
@@ -97,6 +98,99 @@ export function memberForm({ repo, user, ministries, households, member = {}, on
 // the app's existing warn/bad pill colors, and 'inactive' gets a new plain gray one.
 const STATUS_PILL_CLASS = { visitor: 'warn', deceased: 'bad', inactive: 'muted' };
 const statusPill = (status) => h('span', { class: `pill ${STATUS_PILL_CLASS[status] ?? ''}` }, status);
+
+// ---- an upload's review window: fix what couldn't be read, person by person, before anything is saved ----
+// toFix: the planned import actions that have problems (see planMemberImport). Each person gets a box
+// for each detail that needs fixing, filled in with what the sheet said. "Save all" checks every box,
+// puts the fixed values into the actions and resolves true; closing or "Cancel upload" resolves false
+// (nothing is saved). A box left empty is saved without that detail, and stays on the "things to
+// check" list shown afterwards.
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export function reviewImport(toFix, readyCount) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+    const thisYear = Number(today().slice(0, 4));
+    const two = (n) => String(n).padStart(2, '0');
+    const items = toFix.map((a) => {
+      const issue = Object.fromEntries(a.issues.map((i) => [i.field, i]));
+      const controls = [], boxes = [];
+      if (issue.email) {
+        const inp = h('input', { type: 'email', value: issue.email.value ?? '', placeholder: 'name@example.com', autocomplete: 'off' });
+        controls.push({ field: 'email', read: () => { const v = inp.value.trim(); if (!v) return {}; return isValidEmail(v) ? { value: v.toLowerCase() } : { error: 'Email: it needs an @ and a dot, like kofi@gmail.com.' }; } });
+        boxes.push(field('Email', inp));
+      }
+      if (issue.birthday) {
+        const day = h('select', { 'aria-label': 'Day' }, h('option', { value: '' }, 'Day'), [...Array(31)].map((_, i) => h('option', { value: String(i + 1) }, String(i + 1))));
+        const mon = h('select', { 'aria-label': 'Month' }, h('option', { value: '' }, 'Month'), MONTH_NAMES.map((n, i) => h('option', { value: String(i + 1) }, n)));
+        const yr = h('input', { type: 'number', min: '1900', max: String(thisYear), inputmode: 'numeric', placeholder: 'Year', value: issue.birthday.year ?? '', 'aria-label': 'Year' });
+        controls.push({ field: 'birthday', read: () => {
+          if (!day.value && !mon.value && !yr.value) return {};
+          if (!day.value || !mon.value || !yr.value) return { error: 'Birthday: choose the day, month and year (or clear all three to add it later).' };
+          const y = Number(yr.value), iso = `${y}-${two(mon.value)}-${two(day.value)}`, d = new Date(`${iso}T00:00:00`);
+          if (y < 1900 || iso > today() || d.getDate() !== Number(day.value)) return { error: `Birthday: ${day.value} ${MONTH_NAMES[mon.value - 1]} ${yr.value} isn't a real date.` };
+          return { value: iso };
+        } });
+        boxes.push(field(issue.birthday.value ? `Birthday (the sheet says “${issue.birthday.value}”)` : 'Birthday', h('div', { class: 'fix-date' }, day, mon, yr)));
+      }
+      const phoneBox = (key, label, start) => {
+        const inp = h('input', { type: 'tel', value: key === 'phone' ? (issue.phone.value ?? '') : '', placeholder: start ? `Starts ${start}…` : '024 123 4567', autocomplete: 'off' });
+        controls.push({ field: key, read: () => { const v = inp.value.trim(); if (!v) return {}; const p = normalizePhone(v); return p ? { value: p } : { error: `${label}: “${v}” isn't a phone number.` }; } });
+        boxes.push(field(label, inp));
+      };
+      if (issue.phone) phoneBox('phone', 'Phone');
+      if (issue.phone2) phoneBox('phone2', 'Other phone', issue.phone2.start);
+      const leaveOut = h('input', { type: 'checkbox' });
+      const errBox = h('div', { class: 'fix-err', role: 'alert' });
+      const card = h('div', { class: 'fix-card' },
+        h('div', { class: 'fix-head' }, avatar(a.fields.name, null, 34), h('div', {}, h('b', {}, a.fields.name),
+          h('ul', { class: 'fix-why' }, a.issues.map((i) => h('li', {}, i.message.replace(/ -- /g, ' — ')))))),
+        boxes.length > 0 && h('div', { class: 'row' }, boxes),
+        h('label', { class: 'check fix-leave' }, leaveOut, ' Leave this person out of the upload'),
+        errBox);
+      leaveOut.onchange = () => { card.classList.toggle('left-out', leaveOut.checked); card.classList.remove('bad'); errBox.textContent = ''; updateCount(); };
+      // Correcting a box clears its red mark straight away (it is checked again on "Save all").
+      const clear = () => { card.classList.remove('bad'); errBox.textContent = ''; };
+      card.addEventListener('input', clear); card.addEventListener('change', clear);
+      return { a, controls, leaveOut, errBox, card };
+    });
+
+    const save = () => {
+      let firstBad = null;
+      const results = items.map((it) => {
+        it.errBox.textContent = ''; it.card.classList.remove('bad');
+        if (it.leaveOut.checked) return { it, leave: true };
+        const read = it.controls.map((c) => ({ c, r: c.read() }));
+        const errors = read.filter((x) => x.r.error).map((x) => x.r.error);
+        if (errors.length) { it.errBox.textContent = errors.join(' '); it.card.classList.add('bad'); firstBad ??= it.card; }
+        return { it, read };
+      });
+      if (firstBad) { firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('A few boxes still need fixing — they are marked in red.', 'err'); return; }
+      for (const { it, leave, read } of results) {
+        if (leave) { it.a.type = 'skip'; it.a.reason = 'left out'; continue; }
+        for (const { c, r } of read) {
+          if (!r.value) continue;
+          it.a.fields[c.field] = r.value;
+          it.a.issues = it.a.issues.filter((i) => i.field !== c.field);
+        }
+        if (!it.a.issues.length) delete it.a.issues;
+      }
+      finish(true); m.close();
+    };
+    const saveBtn = h('button', { type: 'button', class: 'btn', onclick: () => save() });
+    function updateCount() { const n = readyCount - items.filter((it) => it.leaveOut.checked).length; saveBtn.textContent = `Save all ${n} ${n === 1 ? 'person' : 'people'}`; }
+    const body = h('div', { class: 'fix-list' },
+      h('p', {}, `${readyCount - toFix.length} ${readyCount - toFix.length === 1 ? 'person is' : 'people are'} ready. `,
+        h('b', {}, `${toFix.length} ${toFix.length === 1 ? 'person has' : 'people have'} details the sheet got wrong`),
+        ' — fix them here before saving. Anything you leave empty is saved without that detail, and you can add it later from their profile.'),
+      items.map((it) => it.card),
+      h('p', { class: 'actions fix-actions' },
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => m.close() }, 'Cancel upload'),
+        saveBtn));
+    updateCount();
+    const m = modal(`Check ${toFix.length} ${toFix.length === 1 ? 'person' : 'people'} before saving`, body, { wide: true, onClose: () => finish(false) });
+  });
+}
 
 export async function membersView(ctx) {
   const { repo, user, ministries, members, households, rerender, initialQuery = '' } = ctx;
@@ -200,7 +294,7 @@ export async function membersView(ctx) {
       cardHead,
       h('p', {}, avatar(m.name, m.photo, 64)), // cardHead above already covers the photo for print
       h('div', { class: 'kv' },
-        [['Phone', m.phone], ['Email', m.email], ['Status', m.status], ['Birthday', m.birthday && fmtDate(m.birthday)], ['Joined', m.joined && fmtDate(m.joined)],
+        [['Phone', m.phone], ['Other phone', m.phone2], ['Email', m.email], ['Status', m.status], ['Birthday', m.birthday && fmtDate(m.birthday)], ['Joined', m.joined && fmtDate(m.joined)],
           ['Hometown', m.hometown], ['Marital status', m.maritalStatus], ['Children', m.children], ['Occupation', m.occupation], ["Father's name", m.fatherName], ["Mother's name", m.motherName],
           ['Household', hName[m.householdId]], ['Clock-in device ID', m.deviceUserId], ['Notes', m.notes]].filter(([, v]) => v).map(([k, v]) => h('div', {}, h('span', { class: 'hint' }, k), h('div', {}, v)))),
       (m.ministryIds ?? []).length > 0 && h('p', {}, (m.ministryIds ?? []).map((id) => h('span', { class: 'pill' }, mName[id] ?? '?'))),
@@ -348,6 +442,7 @@ export async function membersView(ctx) {
           ['Hometown', m.hometown]]],
         ['Contact', [
           ['Phone', m.phone],
+          ['Other phone', m.phone2],
           // A line break is allowed just before the @, so a long address wraps as name / @domain, not mid-word.
           ['Email', m.email && (m.email.includes('@') ? h('span', {}, m.email.slice(0, m.email.indexOf('@')), h('wbr'), m.email.slice(m.email.indexOf('@'))) : m.email)],
           ['Address', household?.address]]],
@@ -399,7 +494,7 @@ export async function membersView(ctx) {
   const count = h('span', { class: 'hint' });
   const pdfMeta = h('div', { class: 'pdf-header-meta' });
   const draw = () => {
-    const rows = list.filter((m) => (!state.q || `${m.name} ${m.phone} ${m.email} ${hName[m.householdId] ?? ''}`.toLowerCase().includes(state.q))
+    const rows = list.filter((m) => (!state.q || `${m.name} ${m.phone} ${m.phone2 ?? ''} ${m.email} ${hName[m.householdId] ?? ''}`.toLowerCase().includes(state.q))
       && (!state.status || m.status === state.status) && (!state.ministry || m.ministryIds?.includes(state.ministry)))
       .sort(SORTS[state.sort].cmp);
     count.textContent = `${rows.length} of ${list.length}`;
@@ -416,8 +511,8 @@ export async function membersView(ctx) {
       h('td', {}, (m.ministryIds ?? []).map((id) => mName[id]).filter(Boolean).join(', ')))));
   };
 
-  const exportCsv = () => download(`members-${today()}.csv`, toCsv([['name', 'phone', 'email', 'status', 'birthday', 'household', 'ministries'],
-    ...list.map((m) => [m.name, m.phone, m.email, m.status, m.birthday, hName[m.householdId], (m.ministryIds ?? []).map((i) => mName[i]).join('; ')])]), 'text/csv');
+  const exportCsv = () => download(`members-${today()}.csv`, toCsv([['name', 'phone', 'other phone', 'email', 'status', 'birthday', 'household', 'ministries'],
+    ...list.map((m) => [m.name, m.phone, m.phone2 ?? '', m.email, m.status, m.birthday, hName[m.householdId], (m.ministryIds ?? []).map((i) => mName[i]).join('; ')])]), 'text/csv');
 
   // A blank sheet to fill in and upload — headers exactly match what "Upload member
   // spreadsheet" understands (see importers.js's MEMBER_HEADERS), plus one filled-in example
@@ -438,6 +533,9 @@ export async function membersView(ctx) {
     catch (ex) { toast(`Could not read “${file.name}”: ${ex.message} Save it from Excel as .xlsx or CSV and try again.`, 'err'); return; }
     const rows = rowsToMemberRecords(sheet);
     const actions = planMemberImport(rows, members);
+    // People whose details the sheet got wrong are shown for fixing first; nothing is saved until "Save all".
+    const toFix = actions.filter((a) => a.type !== 'skip' && a.issues?.length);
+    if (toFix.length && !(await reviewImport(toFix, actions.filter((a) => a.type !== 'skip').length))) { toast('Upload cancelled — nothing was saved.'); return; }
     const hhByName = new Map(households.map((hh) => [hh.name.toLowerCase(), hh.id]));
     // A sheet's Department column names ministries as plain text. Each is matched to an existing
     // ministry first (ignoring case and the word "Ministry"); one that doesn't exist yet is
@@ -479,11 +577,13 @@ export async function membersView(ctx) {
         await repo.save('members', { ...existing, ...fields, id: a.id }); updated++;
       } else { await repo.save('members', { status: 'member', ...(ministryIds.length ? { ministryIds } : {}), ...fields }); created++; }
     }
-    const skipped = actions.filter((a) => a.type === 'skip');
+    const skipped = actions.filter((a) => a.type === 'skip' && a.reason !== 'left out');
+    const leftOut = actions.filter((a) => a.reason === 'left out').length;
     const mergedExtra = actions.reduce((n, a) => n + (a.merged ? a.merged - 1 : 0), 0);
     let msg = `${created} created, ${updated} updated`;
     if (mergedExtra) msg += ` — ${mergedExtra} repeat submission${mergedExtra > 1 ? 's' : ''} merged into the same person`;
     if (skipped.length) msg += ` — skipped ${skipped.length} row${skipped.length > 1 ? 's' : ''} with no name`;
+    if (leftOut) msg += ` — ${leftOut} left out`;
     toast(msg, actions.length ? 'ok' : 'err');
     rerender();
     // Anything worth a second look goes in a report that stays open until dismissed -- a toast

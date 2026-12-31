@@ -21,6 +21,7 @@ const MEMBER_HEADERS = {
   timestamp: 'submitted',
   'date of birth': 'birthday', dob: 'birthday',
   contact: 'phone', 'phone number': 'phone', mobile: 'phone', 'e-mail': 'email',
+  'other phone': 'phone2', 'phone 2': 'phone2', 'second phone': 'phone2', 'other number': 'phone2', 'other contact': 'phone2',
   'where you stay': 'address', address: 'address', residence: 'address',
   department: 'ministry', ministry: 'ministry', ministries: 'ministry',
   'year you joined the church': 'joined', 'date joined': 'joined', joined: 'joined',
@@ -67,23 +68,42 @@ function inferDateOrder(values) {
 }
 
 // Ghana mobile numbers are 10 digits with a leading 0. Spreadsheets damage them in a few
-// recognisable ways, so: a 9-digit number lost its leading 0 (put it back); two numbers typed
-// into one cell run together as 20 digits (keep the first as the phone, the second goes to notes);
-// two numbers that an Excel workbook (.xlsx) stored as one big number (keep the first, report the second);
-// and one an Excel-style column turned into scientific notation ("2.4E+18") is gone for good --
-// report it rather than store garbage. Anything else is kept exactly as typed.
+// recognisable ways, so: a 9-digit number lost its leading 0 (put it back); two numbers in one
+// cell -- "0241234567 / 0551234567", or run together as 20 digits -- become the phone and the
+// other phone; two numbers that an Excel workbook (.xlsx) stored as one big number keep the
+// first and report the second (its last digits are gone); and one an Excel-style column turned
+// into scientific notation ("2.4E+18") is gone for good -- report it rather than store garbage.
+// Anything else is kept exactly as typed.
+const fixOne = (part) => {
+  const digits = part.replace(/\D/g, '');
+  if (digits.length === 9 && !digits.startsWith('0')) return `0${digits}`;
+  if (digits.length === 10 && digits.startsWith('0')) return digits;
+  if (/^233\d{9}$/.test(digits)) return `0${digits.slice(3)}`; // +233 24 123 4567
+  return null;
+};
+// One phone number as the app stores it ("0241234567"), or null when it isn't one -- used by the
+// upload's review window to check what someone typed in.
+export function normalizePhone(raw) {
+  const t = String(raw ?? '').trim();
+  if (!t) return '';
+  return fixOne(t) ?? (/^\+?[\d\s()-]{7,16}$/.test(t) ? t : null);
+}
+export const isValidEmail = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(e ?? '').trim());
+
 function cleanPhone(raw) {
   if (isBlankish(raw)) return {};
   const typed = raw.replace(/\.0+$/, '');
   if (/^\d+(\.\d+)?e[+-]?\d+$/i.test(typed)) return { issue: 'phone number was turned into scientific notation by the spreadsheet and can\'t be recovered -- ask them for it again' };
+  const parts = typed.split(/\s*(?:[\/,;|&]|\bor\b|\band\b)\s*/i).filter((x) => x.trim());
+  if (parts.length === 2 && fixOne(parts[0]) && fixOne(parts[1])) return { phone: fixOne(parts[0]), phone2: fixOne(parts[1]) };
   const digits = typed.replace(/\D/g, '');
   if (digits.length === 9 && !digits.startsWith('0')) return { phone: `0${digits}` };
-  if (/^0\d{9}0\d{9}$/.test(digits)) return { phone: digits.slice(0, 10), other: digits.slice(10) };
+  if (/^0\d{9}0\d{9}$/.test(digits)) return { phone: digits.slice(0, 10), phone2: digits.slice(10) };
   // Two numbers in one Excel cell that Excel stored as one big number: the first lost its leading 0
   // (19 digits instead of 20) and Excel only keeps about 17 digits, so the end of the second number
   // is gone. The first is still exact; the second is reported with what is left of it.
-  if (/^[1-9]\d{8}0\d{9}$/.test(digits)) return { phone: `0${digits.slice(0, 9)}`,
-    issue: `a second phone number in the same cell lost its last digits in the spreadsheet (it starts ${digits.slice(9, 17)}) -- ask them for it` };
+  if (/^[1-9]\d{8}0\d{9}$/.test(digits)) return { phone: `0${digits.slice(0, 9)}`, phone2Start: digits.slice(9, 17),
+    issue2: `the second phone number lost its last digits in the spreadsheet (it starts ${digits.slice(9, 17)}) -- ask them for it` };
   if (digits.length > 13) return { issue: `phone "${raw}" doesn't look like a phone number` };
   return { phone: typed };
 }
@@ -105,19 +125,25 @@ function tidyMemberRow(row, order) {
   const out = {}, issues = [], notes = [];
   for (const k of ['name', 'deviceUserId', 'status', 'household', 'address']) if (row[k]) out[k] = row[k].replace(/\s+/g, ' ');
   if (row.gender) { const g = row.gender.toLowerCase(); if (g.startsWith('f')) out.gender = 'female'; else if (g.startsWith('m')) out.gender = 'male'; }
+  // Every problem keeps what was typed (value), so the upload's review window can show it for fixing.
   if (row.birthday) {
     const b = parseDateLoose(row.birthday, order);
-    if (b) out.birthday = b; else issues.push({ field: 'birthday', message: `birthday "${row.birthday}" isn't a date I understand` });
+    const year = String(row.birthday).match(/\b(19\d{2}|20\d{2})\b/)?.[1];
+    if (b) out.birthday = b;
+    else issues.push({ field: 'birthday', value: row.birthday, ...(year && { year }),
+      message: /^\s*(19|20)\d{2}\s*$/.test(row.birthday) ? `birthday has only the year (${row.birthday.trim()}) -- add the day and month` : `birthday "${row.birthday}" isn't a date I understand` });
   }
   if (row.phone) {
     const p = cleanPhone(row.phone);
     if (p.phone) out.phone = p.phone;
-    if (p.issue) issues.push({ field: p.phone ? 'otherPhone' : 'phone', message: p.issue }); // a lost SECOND number is still worth reporting when the first was kept
-    if (p.other) notes.push(`Other number: ${p.other}`);
+    if (p.phone2) out.phone2 = p.phone2;
+    if (p.issue) issues.push({ field: 'phone', value: row.phone, message: p.issue });
+    if (p.issue2) issues.push({ field: 'phone2', value: '', start: p.phone2Start, message: p.issue2 });
   }
+  if (row.phone2 && !out.phone2) { const p2 = normalizePhone(row.phone2); if (p2) out.phone2 = p2; }
   if (row.email && !isBlankish(row.email)) {
-    const e = row.email.toLowerCase();
-    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) out.email = e; else issues.push({ field: 'email', message: `email "${row.email}" isn't valid` });
+    const e = row.email.toLowerCase().trim();
+    if (isValidEmail(e)) out.email = e; else issues.push({ field: 'email', value: row.email.trim(), message: `email "${row.email}" isn't valid` });
   }
   if (row.joined && !isBlankish(row.joined)) {
     const j = parseJoined(row.joined, order);
@@ -204,7 +230,7 @@ export function matchMemberRow(row, members) {
   return null;
 }
 
-const MEMBER_FIELDS = ['name', 'phone', 'email', 'gender', 'birthday', 'status', 'deviceUserId', 'address', 'joined', 'notes',
+const MEMBER_FIELDS = ['name', 'phone', 'phone2', 'email', 'gender', 'birthday', 'status', 'deviceUserId', 'address', 'joined', 'notes',
   'hometown', 'maritalStatus', 'children', 'occupation', 'fatherName', 'motherName'];
 
 // Pure: decide what to do with each parsed row. Returns one action per row:

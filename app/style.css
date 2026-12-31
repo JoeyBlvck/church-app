@@ -399,6 +399,19 @@ label.check { display:inline-flex; gap:6px; align-items:center; margin:4px 14px 
 .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:2px 12px; }
 /* A text box with its button right beside it (the button keeps its own size). */
 .input-with-btn { display:flex; gap:10px; align-items:stretch; } .input-with-btn input { flex:1; min-width:0 !important; } .input-with-btn .btn { flex:none; white-space:nowrap; }
+/* An upload's review window (reviewImport in members.js): one box per person whose details need fixing. */
+.fix-list > p:first-child { margin-top:0; }
+.fix-card { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:12px 0; background:var(--panel); transition:border-color .15s, opacity .15s; }
+.fix-card.bad { border-color:var(--bad); box-shadow:0 0 0 3px color-mix(in srgb, var(--bad) 14%, transparent); }
+.fix-card.left-out { opacity:.55; }
+.fix-card.left-out .row { display:none; }
+.fix-head { display:flex; gap:12px; align-items:flex-start; margin-bottom:8px; }
+.fix-why { margin:4px 0 0; padding-left:18px; color:var(--mute); font-size:13px; }
+.fix-date { display:grid; grid-template-columns:80px 1fr 96px; gap:8px; }
+.fix-err { color:var(--bad); font-size:13px; font-weight:600; }
+.fix-err:empty { display:none; }
+.fix-leave { margin-top:6px; font-size:13px; color:var(--mute); }
+.fix-actions { position:sticky; bottom:0; z-index:2; background:var(--panel); margin:0 -18px -18px; padding:14px 18px; border-top:1px solid var(--line); justify-content:flex-end; }
 .list-more { display:flex; align-items:center; justify-content:center; gap:12px; margin:14px 0 2px; }
 .saved-backups { margin-top:18px; } .saved-backups > b { display:block; margin-bottom:6px; }
 .filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
