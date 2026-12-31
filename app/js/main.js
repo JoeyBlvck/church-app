@@ -19,6 +19,9 @@ const root = document.getElementById('app');
 // render()'s own role-based fallback (a tab the signed-in role can't see, or none saved yet)
 // still applies on top of whatever was restored here.
 let tab = localStorage.getItem('tab') || null, online = isLocalEdition || navigator.onLine, syncing = false, lastError = '', renderId = 0, pendingMemberQuery = '', pendingMinistryId = '';
+// Re-highlights the side menu's open sub-item (set by render(), run after every click).
+let subNavSync = () => {};
+document.addEventListener('click', () => setTimeout(() => subNavSync(), 0));
 // Switching to a genuinely different screen scrolls back to the top, the way a fresh page load
 // would — without this, leaving a screen you'd scrolled down (e.g. Settings) carries that same
 // scroll position into whatever you open next. A rerender of the SAME tab (saving a form, a
@@ -219,7 +222,7 @@ function globalSearchBar(tabs, members, ministries, programmes, notices) {
   };
 
   let debounceT;
-  const input = h('input', { name: 'q', type: 'search', placeholder: isLocalEdition ? 'Search everything  (Ctrl+K)' : 'Search members, ministries, programmes, notices…', 'aria-label': 'Search everything',
+  const input = h('input', { name: 'q', type: 'search', placeholder: matchMedia('(max-width: 760px)').matches ? 'Search everything' : isLocalEdition ? 'Search everything  (Ctrl+K)' : 'Search members, ministries, programmes, notices…', 'aria-label': 'Search everything',
     oninput: (e) => { clearTimeout(debounceT); const v = e.target.value; debounceT = setTimeout(() => runSearch(v), 150); },
     onfocus: (e) => { if (e.target.value.trim()) runSearch(e.target.value); },
     onkeydown: (e) => { if (e.key === 'Escape') { setOpen(false); e.target.blur(); } },
@@ -451,7 +454,7 @@ async function renderScreen() {
   if (tabs.includes('finance')) {
     const fin = await import('./views/finance.js');
     const list = fin.financeTabsFor(user, churchSettings);
-    if (list.length > 1) SUBS.finance = { items: list.map((x) => ({ key: x.key, label: x.label })), current: tab === 'finance' ? fin.currentFinanceTab() : null, open: (k) => fin.setFinanceTab(k) };
+    if (list.length > 1) SUBS.finance = { items: list.map((x) => ({ key: x.key, label: x.label })), current: tab === 'finance' ? fin.currentFinanceTab() : null, now: () => fin.currentFinanceTab(), open: (k) => fin.setFinanceTab(k) };
   }
   if (tabs.includes('ministries') && ministries.length) {
     const mod = await import('./views/ministries.js');
@@ -461,12 +464,12 @@ async function renderScreen() {
     const isSub = (m) => m.parentId && ids.has(m.parentId);
     const ordered = ministries.filter((m) => !isSub(m)).sort(byName2).flatMap((m) => [m, ...ministries.filter((x) => x.parentId === m.id).sort(byName2)]);
     SUBS.ministries = { items: ordered.map((m) => ({ key: m.id, label: m.name, child: isSub(m) })),
-      current: tab === 'ministries' ? mod.currentMinistryId() : null, open: (id) => mod.openMinistryPage(id) };
+      current: tab === 'ministries' ? mod.currentMinistryId() : null, now: () => mod.currentMinistryId(), open: (id) => mod.openMinistryPage(id) };
   }
   if (tabs.includes('reports')) {
     const rep = await import('./views/reports.js');
     const list = rep.reportSectionsFor(user);
-    if (list.length > 1) SUBS.reports = { items: list, current: tab === 'reports' ? rep.currentReportsSection() : null, open: (k) => rep.setReportsSection(k) };
+    if (list.length > 1) SUBS.reports = { items: list, current: tab === 'reports' ? rep.currentReportsSection() : null, now: () => rep.currentReportsSection(), open: (k) => rep.setReportsSection(k) };
   }
   if (tabs.includes('services')) {
     const all = await repo.list('services').catch(() => []);
@@ -474,16 +477,23 @@ async function renderScreen() {
     const todayIso = today();
     const items = [
       ...all.filter((x) => x.kind === 'special' && x.active !== false && x.to >= todayIso).sort((a, b) => a.from.localeCompare(b.from))
-        .map((x) => ({ key: x.id, label: x.name, note: x.from <= todayIso ? 'On now' : 'Special' })),
+        .map((x) => ({ key: x.id, label: x.name, note: x.from <= todayIso ? (x.from === x.to ? 'Today' : 'On now') : 'Special' })),
       ...all.filter((x) => x.kind !== 'special' && DAYS.includes(x.day)).sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || (a.start ?? '99').localeCompare(b.start ?? '99'))
         .map((x) => ({ key: x.id, label: x.name, note: x.day.slice(0, 3), paused: x.active === false })),
     ];
     if (items.length) {
       const mod = await import('./views/services.js');
-      SUBS.services = { items, current: tab === 'services' ? mod.currentServiceId() : null, open: (id) => mod.openServicePage(id) };
+      SUBS.services = { items, current: tab === 'services' ? mod.currentServiceId() : null, now: () => mod.currentServiceId(), open: (id) => mod.openServicePage(id) };
     }
   }
 
+  // A tab or page opened from inside the screen (the Printables tab on Reports, a service's page) moves
+  // the side menu's highlight too: after any click the open sub-item is looked up again.
+  subNavSync = () => {
+    const sub = SUBS[tab]; if (!sub?.now) return;
+    const cur = sub.now();
+    document.querySelectorAll(`nav .nav-group[data-tab="${tab}"] .nav-sub button[data-key]`).forEach((b) => b.classList.toggle('on', b.dataset.key === String(cur)));
+  };
   let lastGroup = null;
   const navItems = [];
   for (const t of tabs) {
@@ -498,14 +508,14 @@ async function renderScreen() {
       continue;
     }
     const expanded = navState[t] ?? t === tab;
-    const list = h('div', { class: 'nav-sub', hidden: !expanded }, sub.items.map((it) => h('button', { type: 'button', class: `${t === tab && sub.current === it.key ? 'on' : ''} ${it.paused ? 'paused' : ''} ${it.child ? 'child' : ''}`.trim(), title: it.label,
+    const list = h('div', { class: 'nav-sub', hidden: !expanded }, sub.items.map((it) => h('button', { type: 'button', 'data-key': it.key, class: `${t === tab && sub.current === it.key ? 'on' : ''} ${it.paused ? 'paused' : ''} ${it.child ? 'child' : ''}`.trim(), title: it.label,
       onclick: () => { sub.open(it.key); navState[t] = true; saveNavState(); window.scrollTo(0, 0); setTab(t); render(); } },
       h('span', { class: 'nav-sub-label' }, it.label), it.note && h('small', {}, it.note))));
     // The arrow only opens or closes the list (in place, without redrawing the page); the name itself goes to the screen.
     const caret = h('span', { class: `nav-caret ${expanded ? 'open' : ''}`, role: 'button', tabindex: '0', 'aria-label': `${expanded ? 'Hide' : 'Show'} ${LABEL[t]} list`, 'aria-expanded': String(expanded),
       onclick: (e) => { e.stopPropagation(); const open = list.hidden; list.hidden = !open; caret.classList.toggle('open', open); caret.setAttribute('aria-expanded', String(open)); navState[t] = open; saveNavState(); },
       onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); caret.click(); } } }, icon('chevronDown', { size: 15 }));
-    navItems.push(h('div', { class: 'nav-group' },
+    navItems.push(h('div', { class: 'nav-group', 'data-tab': t },
       h('button', { class: t === tab ? 'on' : '', onclick: goTop }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', { class: 'nav-label' }, LABEL[t]), caret),
       list));
   }
@@ -1032,7 +1042,10 @@ addEventListener('click', (e) => {
 });
 // sync() itself now skips its own render() calls while a form control in the page is focused
 // (see isEditingPage() above), so these automatic triggers no longer need to guard themselves.
-let t; repo.onChange(() => { clearTimeout(t); t = setTimeout(async () => { if (await repo.pending()) sync(); }, 1500); });
+// On the offline edition the church's records are on this same computer, so a change is sent there almost at
+// once (closing the app a moment after saving then never leaves it waiting); online it waits a little longer
+// so a burst of edits goes up together.
+let t; repo.onChange(() => { clearTimeout(t); t = setTimeout(async () => { if (await repo.pending()) sync(); }, isLocalEdition ? 300 : 1500); });
 setInterval(() => { sync(); }, 60_000);
 // Desktop only (checkForUpdate no-ops on web/PWA, where there's no window.__TAURI__ at all) --
 // checked here on every app open, and again every few hours in case the app is just left running

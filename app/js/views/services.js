@@ -3,7 +3,7 @@
 // in the 'services' collection. Besides being the weekly timetable, they drive the clock-in device
 // (importers.js attendanceTargetForDay / serviceStartFor): a day's scans are counted for that day's
 // service, and its start time plus the grace period decides who is late.
-import { h, field, val, timePicker, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
+import { h, field, val, timePicker, badTimeRange, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
 import { icon } from '../icons.js';
 import { rollYearlyProgrammes } from '../programme-link.js';
 import { DAY_NAMES, dayNameFor, isActiveService, isSpecialWeek, specialOn, specialDates } from '../importers.js';
@@ -66,7 +66,7 @@ export async function servicesView(args) {
   const daysLabel = (sp) => (sp.days?.length && sp.days.length < 7 ? DAY_NAMES.filter((d) => sp.days.includes(d)).map((d) => d.slice(0, 3)).join(', ') : 'Every day');
   const whenLabel = (sp) => {
     if (sp.active === false) return 'Cancelled';
-    if (todayIso >= sp.from && todayIso <= sp.to) return 'On now';
+    if (todayIso >= sp.from && todayIso <= sp.to) return sp.from === sp.to ? 'Today' : 'On now'; // a one-day programme is "Today"
     if (todayIso < sp.from) { const n = Math.round((new Date(`${sp.from}T00:00:00`) - new Date(`${todayIso}T00:00:00`)) / 86_400_000); return n === 1 ? 'Starts tomorrow' : `Starts in ${n} days`; }
     return 'Finished';
   };
@@ -83,7 +83,7 @@ export async function servicesView(args) {
       e.preventDefault();
       const rec = { ...s, name: val(f, 'name'), day: val(f, 'day'), start: val(f, 'start') || undefined, end: val(f, 'end') || undefined,
         place: val(f, 'place') || undefined, leader: val(f, 'leader') || undefined, description: val(f, 'description') || undefined, active: f.elements.active.checked };
-      if (rec.start && rec.end && rec.end.padStart(5, '0') <= rec.start.padStart(5, '0')) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
+      if (badTimeRange(rec.start, rec.end)) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
       try { const id = await repo.save('services', rec); dlg.close(); toast(s.id ? 'Service updated' : `${rec.name} added`); if (!s.id) openServiceId = null; else openServiceId = id; rerender(); }
       catch (ex) { toast(ex.message, 'err'); }
     } },
@@ -153,7 +153,7 @@ export async function servicesView(args) {
       const rec = { ...sp, kind: 'special', name: val(f, 'name'), from, to, days: days.length === 7 ? undefined : days,
         start: val(f, 'start') || undefined, end: val(f, 'end') || undefined, place: val(f, 'place') || undefined, leader: val(f, 'leader') || undefined,
         description: val(f, 'description') || undefined, active: f.elements.active.checked };
-      if (rec.start && rec.end && rec.end.padStart(5, '0') <= rec.start.padStart(5, '0')) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
+      if (badTimeRange(rec.start, rec.end)) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
       try { const id = await repo.save('services', rec); dlg.close(); toast(sp.id ? 'Special week updated' : `${rec.name} added`); openServiceId = id; window.scrollTo(0, 0); rerender(); }
       catch (ex) { toast(ex.message, 'err'); }
     } },
@@ -283,7 +283,7 @@ export async function servicesView(args) {
   function specialsSection() {
     const coming = specials.filter((sp) => sp.to >= todayIso).sort((a, b) => a.from.localeCompare(b.from));
     const past = specials.filter((sp) => sp.to < todayIso);
-    const spCard = (sp) => h('button', { type: 'button', class: `card sp-card ${whenLabel(sp) === 'On now' ? 'on' : ''} ${sp.active === false ? 'paused' : ''}`, onclick: () => { openServiceId = sp.id; window.scrollTo(0, 0); rerender(); } },
+    const spCard = (sp) => h('button', { type: 'button', class: `card sp-card ${['On now', 'Today'].includes(whenLabel(sp)) ? 'on' : ''} ${sp.active === false ? 'paused' : ''}`, onclick: () => { openServiceId = sp.id; window.scrollTo(0, 0); rerender(); } },
       h('span', { class: 'sp-when' }, whenLabel(sp)),
       h('b', {}, sp.name),
       h('span', { class: 'svc-time' }, dateRange(sp)),
@@ -317,13 +317,16 @@ export async function servicesView(args) {
       h('div', { class: 'svc-day-list' }, list.map(card),
         canManage && h('button', { type: 'button', class: 'svc-add', title: `Add a ${day} service`, onclick: () => editForm({ day }) }, icon('plus', { size: 14 }), list.length ? '' : `Add a ${day} service`)));
   }));
+  const suggestLeft = SUGGESTED.filter(([name, day]) => !services.some((x) => x.day === day && x.name.toLowerCase() === name.toLowerCase()));
   return h('div', {},
     h('div', { class: 'bar' }, h('h2', {}, 'Weekly services'), canManage && h('button', { class: 'btn', onclick: () => editForm() }, icon('plus', { size: 15 }), 'Add service')),
     h('p', { class: 'hint page-intro' }, 'What the church holds every week. Each service\'s start time decides who is late on the clock-in device, and scans on that day are counted for it.'),
     specialsSection(),
-    !services.length && canManage && h('div', { class: 'card svc-suggest' }, h('b', {}, 'Start with the usual ones'),
+    // The usual services stay on offer (minus the ones already added) until the church has a few of its own,
+    // so Sunday, Tuesday and Friday can be added one after another.
+    canManage && services.length < 4 && suggestLeft.length > 0 && h('div', { class: 'card svc-suggest' }, h('b', {}, services.length ? 'Add more of the usual ones' : 'Start with the usual ones'),
       h('p', { class: 'hint' }, 'Add any of these with one click, then open it to change the time or name.'),
-      h('div', { class: 'actions' }, SUGGESTED.map(([name, day, start]) => h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => {
+      h('div', { class: 'actions' }, suggestLeft.map(([name, day, start]) => h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => {
         await repo.save('services', { name, day, start, active: true }); toast(`${name} added`); rerender();
       } }, icon('plus', { size: 13 }), `${name} · ${fmtTime(start)}`)))),
     week);

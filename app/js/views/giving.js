@@ -4,7 +4,7 @@
 //   Year grid    -- members down the side, January to December across, click a month to see or add.
 // Every amount saved is an ordinary transaction ({ type, amount, memberId, date, method, accountId }),
 // so it shows in Income & expenses, statements and reports like any other giving.
-import { h, opts, byName, sum, money, today, fmtDate, modal, toast, empty, signedAmount, avatar, field, val } from '../ui.js';
+import { h, ministryChoices, opts, byName, sum, money, today, fmtDate, modal, toast, empty, signedAmount, avatar, field, val, nice, niceOpts, amountLooksRight, BIG_AMOUNT, confirmDialog } from '../ui.js';
 import { icon } from '../icons.js';
 import { METHODS, post } from './finance.js';
 
@@ -79,6 +79,8 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
     const saveAll = async () => {
       const entries = [...amounts.entries()].map(([k, v]) => [k, Number(v)]).filter(([, n]) => n > 0);
       if (!entries.length) return;
+      const big = entries.filter(([, n]) => n >= BIG_AMOUNT);
+      if (big.length && !(await confirmDialog(`${big.length === 1 ? 'One amount is' : `${big.length} amounts are`} ${big.map(([, n]) => money(n)).join(', ')}. ${big.length === 1 ? 'Is that' : 'Are those'} right?`, 'Yes, save all'))) return;
       saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
       try {
         for (const [key, amount] of entries) {
@@ -95,10 +97,10 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
       h('div', { class: 'card' },
         h('div', { class: 'filters giving-entry-bar' },
           field('Date', h('input', { type: 'date', value: view.date, max: today(), onchange: (e) => { if (e.target.value) { view.date = e.target.value; rerender(); } } })),
-          field('Paid by', h('select', { onchange: (e) => { view.method = e.target.value; } }, opts(METHODS, view.method))),
+          field('Paid by', h('select', { onchange: (e) => { view.method = e.target.value; } }, opts(niceOpts(METHODS), view.method))),
           accounts.length > 0 && field('Into account', h('select', { onchange: (e) => { view.accountId = e.target.value; } }, h('option', { value: '' }, '— unassigned —'), opts(accounts.slice().sort(byName).map((a) => [a.id, a.name]), view.accountId))),
           field('Find', search),
-          ministries.length > 1 && field('Ministry', h('select', { onchange: (e) => { view.ministry = e.target.value; drawRows(); } }, h('option', { value: '' }, 'All members'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), view.ministry)))),
+          ministries.length > 1 && field('Ministry', h('select', { onchange: (e) => { view.ministry = e.target.value; drawRows(); } }, h('option', { value: '' }, 'All members'), opts(ministryChoices(ministries), view.ministry)))),
         h('div', { class: 'table-scroll' }, h('table', { class: 'giving-table' },
           h('thead', {}, h('tr', {}, h('th', {}, 'Member'), h('th', { class: 'num' }, 'This month'), h('th', { class: 'num' }, 'This year'), h('th', { class: 'num' }, `On ${fmtDate(view.date)}`), h('th', { class: 'num' }, 'Amount (GHS)'))),
           tbody))),
@@ -121,16 +123,16 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
       const f = h('form', { onsubmit: async (e) => {
         e.preventDefault();
         const amount = Number(val(f, 'amount'));
-        if (!(amount > 0)) return toast('Enter an amount above zero.', 'err');
+        if (!(amount > 0)) return toast('Enter an amount above zero.', 'err'); if (!(await amountLooksRight(amount))) return;
         try { await post(repo, user, { type, amount, method: val(f, 'method'), memberId: m.id }, { date: val(f, 'date') }); dlg.close(); toast(`${label} saved`); rerender(); }
         catch (ex) { toast(ex.message, 'err'); }
       } },
-        rows.length ? h('table', {}, h('tbody', {}, rows.map((t) => h('tr', {}, h('td', {}, fmtDate(t.date)), h('td', {}, t.method ?? ''), h('td', { class: 'num' }, t.reverses ? h('span', { class: 'hint' }, 'reversal') : ''), h('td', { class: 'num' }, money(signedAmount(t)))))))
+        rows.length ? h('table', {}, h('tbody', {}, rows.map((t) => h('tr', {}, h('td', {}, fmtDate(t.date)), h('td', {}, nice(t.method)), h('td', { class: 'num' }, t.reverses ? h('span', { class: 'hint' }, 'reversal') : ''), h('td', { class: 'num' }, money(signedAmount(t)))))))
           : h('p', { class: 'hint' }, `No ${label.toLowerCase()} recorded for ${m.name} in ${MONTHS[i]} ${y}.`),
         h('h4', {}, 'Add one'),
         h('div', { class: 'row' }, field('Date', h('input', { name: 'date', type: 'date', value: defDate, min: `${monthKey}-01`, max: today() < `${monthKey}-31` ? today() : undefined, required: true })),
           field('Amount (GHS)', h('input', { name: 'amount', type: 'number', min: '0', step: '0.01', required: true })),
-          field('Paid by', h('select', { name: 'method' }, opts(METHODS, 'cash')))),
+          field('Paid by', h('select', { name: 'method' }, opts(niceOpts(METHODS), 'cash')))),
         h('p', { class: 'hint' }, 'To correct an entry, open it in Income & expenses and use Correct or Reverse.'),
         h('p', { class: 'actions' }, h('button', { class: 'btn' }, `Save ${label.toLowerCase()}`)));
       const dlg = modal(`${m.name} · ${MONTHS[i]} ${y}`, f);
@@ -142,7 +144,7 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
       h('div', { class: 'filters giving-entry-bar' },
         field('Year', h('select', { onchange: (e) => { view.year = e.target.value; rerender(); } }, opts(years, y))),
         field('Find', h('input', { type: 'search', placeholder: 'Find a member…', value: view.q, onchange: (e) => { view.q = e.target.value.toLowerCase(); rerender(); } })),
-        ministries.length > 1 && field('Ministry', h('select', { onchange: (e) => { view.ministry = e.target.value; rerender(); } }, h('option', { value: '' }, 'All members'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), view.ministry))),
+        ministries.length > 1 && field('Ministry', h('select', { onchange: (e) => { view.ministry = e.target.value; rerender(); } }, h('option', { value: '' }, 'All members'), opts(ministryChoices(ministries), view.ministry))),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: view.onlyGivers, onchange: (e) => { view.onlyGivers = e.target.checked; rerender(); } }), ` Only members who gave in ${y}`)),
       h('p', { class: 'hint' }, `${everyMonth} ${everyMonth === 1 ? 'member has' : 'members have'} given every month${y === today().slice(0, 4) ? ' so far this year' : ` of ${y}`}. Click a month to see or add.`),
       h('div', { class: 'table-scroll' }, h('table', { class: 'giving-grid' },

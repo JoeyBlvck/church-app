@@ -1,6 +1,6 @@
 // Staff accounts + announcements board
 import { icon } from '../icons.js';
-import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, bulkBar, ROLE_HELP, roleLabel } from '../ui.js';
+import { h, ministryChoices, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, bulkBar, ROLE_HELP, roleLabel } from '../ui.js';
 import { isLocalEdition } from '../config.js';
 
 export async function staffView({ repo, user, ministries, rerender }) {
@@ -13,7 +13,7 @@ export async function staffView({ repo, user, ministries, rerender }) {
   const form = (u = {}) => {
     const self = u.id && u.id === user.id;
     const roleSel = h('select', { name: 'role', disabled: self, onchange: () => (minBox.hidden = roleSel.value !== 'leader') }, opts(Object.keys(ROLE_HELP).map((k) => [k, roleLabel(k)]), u.role ?? 'leader'));
-    const minSel = h('select', { name: 'ministry' }, opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), u.ministry_ids?.[0]));
+    const minSel = h('select', { name: 'ministry' }, opts(ministryChoices(ministries), u.ministry_ids?.[0]));
     const minBox = field('Ministry they lead', minSel);
     minBox.hidden = (u.role ?? 'leader') !== 'leader';
     const f = h('form', { onsubmit: async (e) => {
@@ -24,7 +24,7 @@ export async function staffView({ repo, user, ministries, rerender }) {
         if (u.id) await repo.updateStaff({ id: u.id, name: val(f, 'name'), email: val(f, 'email'), role, ministryIds, active: self ? undefined : f.elements.active.checked, password: val(f, 'password') || undefined });
         else await repo.createStaff({ name: val(f, 'name'), email: val(f, 'email'), password: val(f, 'password'), role, ministryIds });
         dlg.close(); toast(u.id ? 'Changes saved' : 'Account created'); rerender();
-      } catch (ex) { toast(ex.message, 'err'); }
+      } catch (ex) { toast(/email in use/i.test(ex.message) ? `Someone already signs in with ${val(f, 'email')}. Use a different email.` : ex.message, 'err'); }
     } },
       h('div', { class: 'row' },
         field('Name', h('input', { name: 'name', required: true, value: u.name ?? '' })),
@@ -132,7 +132,7 @@ export async function announcementsView({ repo, user, ministries, rerender }) {
       } catch (ex) { toast(`Posted, but the WhatsApp broadcast couldn't be sent: ${ex.message}`, 'err'); }
     }
   } },
-    h('div', { class: 'row' }, field('Audience', h('select', { name: 'ministryId' }, h('option', { value: '' }, 'Whole church'), opts(sortedMinistries.map((m) => [m.id, m.name])))),
+    h('div', { class: 'row' }, field('Audience', h('select', { name: 'ministryId' }, h('option', { value: '' }, 'Whole church'), opts(ministryChoices(ministries)))),
       field('Announcement', h('textarea', { name: 'text', 'data-quick': 'post-notice', rows: 3, required: true, placeholder: 'Sunday service starts at 8am. Harvest planning meeting after church…' }))),
     // The offline edition has no internet, so no texting or WhatsApp -- and no "set it up" hints for them.
     isLocalEdition ? null : smsConfig.configured

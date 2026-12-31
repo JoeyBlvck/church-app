@@ -120,10 +120,22 @@ function parseJoined(raw, order) {
 // Form answers that are real (optional) fields on a member, keyed raw-header-name -> member field.
 const PROFILE_FIELDS = { hometown: 'hometown', marital: 'maritalStatus', children: 'children', occupation: 'occupation', father: 'fatherName', mother: 'motherName' };
 
+// A name typed all in small letters ("kofi boateng") or all in capitals ("KOFI BOATENG", the way many
+// forms come out) is written the usual way: "Kofi Boateng". It goes word by word, so "mary-jane ADDO"
+// becomes "Mary-Jane Addo", but a word with its own mix of capitals ("McCarthy", "deGraft") is kept as typed.
+export function tidyNameCase(name) {
+  return name.split(/(\s+)/).map((w) => {
+    const letters = w.replace(/[^\p{L}]/gu, '');
+    if (!letters || (letters !== letters.toLowerCase() && letters !== letters.toUpperCase())) return w;
+    return w.toLowerCase().replace(/(^|[\-'’.(])(\p{L})/gu, (m, x, c) => x + c.toUpperCase());
+  }).join('');
+}
+
 // One raw row (keys as in MEMBER_HEADERS' values) -> the tidy row the importer plans from.
 function tidyMemberRow(row, order) {
   const out = {}, issues = [], notes = [];
   for (const k of ['name', 'deviceUserId', 'status', 'household', 'address']) if (row[k]) out[k] = row[k].replace(/\s+/g, ' ');
+  if (out.name) out.name = tidyNameCase(out.name.trim());
   if (row.gender) { const g = row.gender.toLowerCase(); if (g.startsWith('f')) out.gender = 'female'; else if (g.startsWith('m')) out.gender = 'male'; }
   // Every problem keeps what was typed (value), so the upload's review window can show it for fixing.
   if (row.birthday) {
@@ -309,12 +321,19 @@ const isHikNull = (v) => !v || v.toUpperCase() === 'NULL';
 // "1/2/2025" (the device's own M/D/YYYY, no leading zeros) -> "2025-01-02", matching every
 // other date field in the app (fmtDate, <input type=date>, sorting, repo.save('attendance')).
 function normalizeHikDate(d) {
-  const iso = String(d ?? '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/); // the same log opened and saved in Excel (.xlsx)
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const m = String(d ?? '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!m) return null;
-  const [, mo, day, yr] = m;
-  return `${yr}-${mo.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  const t = String(d ?? '').trim();
+  const pad = (x) => String(x).padStart(2, '0');
+  const ok = (y, mo, day) => (Number(mo) >= 1 && Number(mo) <= 12 && Number(day) >= 1 && Number(day) <= 31 ? `${y}-${pad(mo)}-${pad(day)}` : null);
+  // Year first: 2026-12-29 (also how Excel saves it), 2026/12/29 or 2026.12.29, with or without a time after it.
+  const ymd = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/);
+  if (ymd) return ok(ymd[1], ymd[2], ymd[3]);
+  // Year last: the device's own 12/29/2026 (month first). If the first number can't be a month
+  // (29/12/2026) it is the day; dots (29.12.2026) are always day first.
+  const dmy = t.match(/^(\d{1,2})([-/.])(\d{1,2})[-/.](\d{4})(?!\d)/);
+  if (!dmy) return null;
+  const [, a, sep, b, yr] = dmy;
+  if (sep === '.' || Number(a) > 12) return ok(yr, b, a);
+  return ok(yr, a, b);
 }
 
 // True when a parsed CSV's header row matches a Hikvision recordList export, so the caller

@@ -97,7 +97,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
   // ---- Theme of the year (shown in large type on Home): the year, the theme, and its scripture.
   const thisYear = new Date().getFullYear();
   const yearThemeCard = h('div', { class: 'card', id: 'year-theme-card' }, h('b', {}, 'Theme of the year'),
-    h('p', { class: 'hint' }, canManageChurch ? 'The church’s theme for the year. It is shown in large type on everyone’s Home screen.' : 'The church’s theme for the year, as shown on Home. The super admin or an admin can change it.'),
+    h('p', { class: 'hint' }, canManageChurch ? 'The church’s theme for the year. It is shown in large type on everyone’s Home screen during that year, and from December of the year before.' : 'The church’s theme for the year, as shown on Home. The super admin or an admin can change it.'),
     canManageChurch ? h('form', { onsubmit: async (e) => { e.preventDefault(); const f = e.target;
       const yearTheme = f.elements.yearTheme.value.replace(/\s+/g, ' ').trim();
       try {

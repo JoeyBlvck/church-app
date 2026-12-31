@@ -6,7 +6,7 @@
 //                    absent and rate for everyone, click a name for their full attendance
 //   Printables    -- birthday list, sign-in sheet, member ID cards
 // Every report prints (or saves as PDF) with the church's letterhead; the controls are left off paper.
-import { h, field, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader, segmentDonut, genderSplit, printPage, avatar } from '../ui.js';
+import { h, field, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader, segmentDonut, genderSplit, printPage, avatar, nice, ministryChoices, namer } from '../ui.js';
 import { icon } from '../icons.js';
 import { typesFor } from './finance.js';
 import { STATUSES } from './members.js';
@@ -77,6 +77,7 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
   if (!sections.some((s) => s.key === section)) section = sections[0]?.key ?? 'overview';
   fin.anchor ??= today(); att.anchor ??= today();
   const mName = Object.fromEntries(ministries.map((m) => [m.id, m.name]));
+  const nameOf = namer(members); // two people with one name are told apart
   const memById = Object.fromEntries(members.map((m) => [m.id, m]));
   const people = members.filter((m) => m.status !== 'inactive' && m.status !== 'deceased').sort(byName);
   const root = h('div', { class: 'reports' });
@@ -140,11 +141,11 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
         h('div', { class: 'rep-person noprint' }, avatar(m?.name ?? '?', m?.photo, 52), h('div', {}, h('h3', {}, m?.name ?? 'Member'), h('span', { class: 'hint' }, [m?.phone, r.label].filter(Boolean).join(' · ')))),
         statGrid([[money(total), 'Given in this period'], [String(mine.length), mine.length === 1 ? 'Entry' : 'Entries'], ...byType.slice(0, 2).map(([ty, v]) => [money(v), ty[0].toUpperCase() + ty.slice(1)])]),
         h('div', { class: 'grid wide' },
-          h('div', { class: 'card' }, h('h4', {}, 'By type'), byType.length ? h('table', {}, h('tbody', {}, byType.map(([ty, v]) => h('tr', {}, h('td', {}, ty), h('td', { class: 'num' }, money(v)))),
+          h('div', { class: 'card' }, h('h4', {}, 'By type'), byType.length ? h('table', {}, h('tbody', {}, byType.map(([ty, v]) => h('tr', {}, h('td', {}, nice(ty)), h('td', { class: 'num' }, money(v)))),
             h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', { class: 'num' }, h('b', {}, money(total)))))) : empty('Nothing given in this period.')),
           byMonth.length > 1 && h('div', { class: 'card' }, h('h4', {}, 'By month'), h('table', {}, h('tbody', {}, byMonth.map(([mo, v]) => h('tr', {}, h('td', {}, `${MONTHS[Number(mo.slice(5)) - 1]} ${mo.slice(0, 4)}`), h('td', { class: 'num' }, money(v)))))))),
         h('div', { class: 'card' }, h('h4', {}, 'Every entry'), mine.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'Type', 'Paid by', 'Amount'].map((x) => h('th', { class: x === 'Amount' ? 'num' : '' }, x)))),
-          h('tbody', {}, mine.map((t) => h('tr', {}, h('td', {}, fmtDate(t.date)), h('td', {}, t.type, t.reverses ? ' (reversal)' : ''), h('td', {}, t.method ?? ''), h('td', { class: 'num' }, money(signedAmount(t))))))) : empty('Nothing given in this period.')),
+          h('tbody', {}, mine.map((t) => h('tr', {}, h('td', {}, fmtDate(t.date)), h('td', {}, nice(t.type), t.reverses ? ' (reversal)' : ''), h('td', {}, nice(t.method)), h('td', { class: 'num' }, money(signedAmount(t))))))) : empty('Nothing given in this period.')),
         printBar(() => download(`giving-${(m?.name ?? 'member').replace(/\W+/g, '-').toLowerCase()}-${r.from}_${r.to}.csv`, toCsv([['date', 'type', 'method', 'amount'], ...mine.map((t) => [t.date, t.type, t.method ?? '', signedAmount(t)])]), 'text/csv')),
       ];
     }
@@ -157,7 +158,7 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
         return { m, total: sum(mine, signedAmount), n: mine.length, by: Object.fromEntries(shownTypes.map((ty) => [ty, sum(mine.filter((t) => t.type === ty), signedAmount)])) };
       }).sort((a, b) => b.total - a.total || byName(a.m, b.m));
       const draw = () => tbody.replaceChildren(...rowsFor().map(({ m, total, n, by }) => h('tr', { class: 'click', title: `Open ${m.name}'s giving`, onclick: () => { fin.memberId = m.id; redraw(); } },
-        h('td', {}, h('b', {}, m.name)), ...shownTypes.map((ty) => h('td', { class: 'num' }, by[ty] ? money(by[ty]) : '—')), h('td', { class: 'num' }, n || '—'), h('td', { class: 'num' }, h('b', {}, total ? money(total) : '—')))));
+        h('td', {}, h('b', {}, nameOf(m))), ...shownTypes.map((ty) => h('td', { class: 'num' }, by[ty] ? money(by[ty]) : '—')), h('td', { class: 'num' }, n || '—'), h('td', { class: 'num' }, h('b', {}, total ? money(total) : '—')))));
       draw();
       const givers = new Set(income.filter((t) => t.memberId && signedAmount(t) > 0).map((t) => t.memberId)).size;
       return [
@@ -165,7 +166,7 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
         statGrid([[money(sum(income.filter((t) => t.memberId), signedAmount)), 'Given by members'], [`${givers} of ${people.length}`, 'Members who gave'], [money(sum(income.filter((t) => !t.memberId), signedAmount)), 'Not linked to a member (offerings…)']]),
         h('div', { class: 'card' }, h('div', { class: 'bar' }, h('h4', {}, 'Members, highest giving first'), searchBox(fin, draw)),
           h('p', { class: 'hint noprint' }, 'Click a name for that member’s full giving report for this period.'),
-          h('div', { class: 'table-scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Member'), ...shownTypes.map((ty) => h('th', { class: 'num' }, ty)), h('th', { class: 'num' }, 'Entries'), h('th', { class: 'num' }, 'Total'))), tbody))),
+          h('div', { class: 'table-scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Member'), ...shownTypes.map((ty) => h('th', { class: 'num' }, nice(ty))), h('th', { class: 'num' }, 'Entries'), h('th', { class: 'num' }, 'Total'))), tbody))),
         printBar(() => download(`giving-by-member-${r.from}_${r.to}.csv`, toCsv([['member', 'phone', ...shownTypes, 'entries', 'total'], ...rowsFor().filter((x) => x.total).map(({ m, total, n, by }) => [m.name, m.phone ?? '', ...shownTypes.map((ty) => by[ty]), n, total])]), 'text/csv')),
       ];
     }
@@ -184,9 +185,9 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
       statGrid([[money(inc), 'Income'], [money(exp), 'Expenses'], [money(inc - exp), 'Net'], [String(new Set(income.filter((t) => t.memberId).map((t) => t.memberId)).size), 'Members who gave']]),
       h('div', { class: 'grid wide' },
         h('div', { class: 'card' }, h('h4', {}, 'Income by type'), byType.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Type', 'Entries', 'Amount', 'Share'].map((x) => h('th', { class: x === 'Type' ? '' : 'num' }, x)))),
-          h('tbody', {}, byType.map(([ty, n, v]) => h('tr', {}, h('td', {}, ty), h('td', { class: 'num' }, n), h('td', { class: 'num' }, money(v)), h('td', { class: 'num' }, inc ? `${Math.round((v / inc) * 100)}%` : '—'))),
+          h('tbody', {}, byType.map(([ty, n, v]) => h('tr', {}, h('td', {}, nice(ty)), h('td', { class: 'num' }, n), h('td', { class: 'num' }, money(v)), h('td', { class: 'num' }, inc ? `${Math.round((v / inc) * 100)}%` : '—'))),
             h('tr', {}, h('td', {}, h('b', {}, 'Total income')), h('td', {}), h('td', { class: 'num' }, h('b', {}, money(inc))), h('td', {})))) : empty('No income in this period.')),
-        h('div', { class: 'card' }, h('h4', {}, 'How it was paid'), methods.length ? h('table', {}, h('tbody', {}, methods.map(([mt, v]) => h('tr', {}, h('td', {}, mt), h('td', { class: 'num' }, money(v)))))) : empty('No income in this period.'))),
+        h('div', { class: 'card' }, h('h4', {}, 'How it was paid'), methods.length ? h('table', {}, h('tbody', {}, methods.map(([mt, v]) => h('tr', {}, h('td', {}, nice(mt)), h('td', { class: 'num' }, money(v)))))) : empty('No income in this period.'))),
       buckets.length > 1 && h('div', { class: 'card' }, h('h4', {}, step === 'month' ? 'Month by month' : 'Day by day'),
         h('table', {}, h('thead', {}, h('tr', {}, [step === 'month' ? 'Month' : 'Date', 'Income', 'Expenses', 'Net'].map((x, i) => h('th', { class: i ? 'num' : '' }, x)))),
           h('tbody', {}, buckets.map(([k, i, e]) => h('tr', {}, h('td', {}, step === 'month' ? `${MONTHS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}` : fmtDate(k)), h('td', { class: 'num' }, money(i)), h('td', { class: 'num' }, money(e)), h('td', { class: 'num' }, money(i - e))))))),
@@ -207,7 +208,7 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
     const statusIn = (x, id) => (x.presentIds?.includes(id) ? 'present' : x.lateIds?.includes(id) ? 'late' : x.excusedIds?.includes(id) ? 'excused' : 'absent');
     const scopeSel = h('select', { class: 'noprint', 'aria-label': 'Whose attendance', onchange: (e) => { att.scope = e.target.value; att.memberId = null; redraw(); } },
       h('option', { value: '' }, 'Whole church services'), h('option', { value: 'all' }, 'Everything (church and ministries)'),
-      opts(ministries.slice().sort(byName).map((m) => [m.id, `${m.name} meetings`]), att.scope));
+      opts(ministryChoices(ministries).map(([id, label]) => [id, `${label} meetings`]), att.scope));
     const head = (title, meta) => pdfHeader(churchName, cs, title, meta, user.name);
     const totalOf = (list) => sum(list, attendanceCount);
 
@@ -242,7 +243,7 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
         return att.sort === 'rate' ? list.sort((a, b) => b.rate - a.rate || byName(a.m, b.m)) : att.sort === 'low' ? list.sort((a, b) => a.rate - b.rate || byName(a.m, b.m)) : list;
       };
       const draw = () => tbody.replaceChildren(...rowsFor().map((y) => h('tr', { class: 'click', title: `Open ${y.m.name}'s attendance`, onclick: () => { att.memberId = y.m.id; redraw(); } },
-        h('td', {}, h('b', {}, y.m.name)), h('td', { class: 'num' }, y.present), h('td', { class: 'num' }, y.late), h('td', { class: 'num' }, y.excused), h('td', { class: 'num' }, y.absent),
+        h('td', {}, h('b', {}, nameOf(y.m))), h('td', { class: 'num' }, y.present), h('td', { class: 'num' }, y.late), h('td', { class: 'num' }, y.excused), h('td', { class: 'num' }, y.absent),
         h('td', { class: 'num' }, h('span', { class: `rate ${y.rate >= 75 ? 'good' : y.rate >= 40 ? 'mid' : 'low'}` }, `${y.rate}%`)))));
       draw();
       return [
@@ -289,14 +290,14 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
   // ================= At a glance =================
   const overview = () => {
     const byStatus = STATUSES.map((s) => [s, members.filter((m) => m.status === s).length]);
-    const byMinistry = ministries.slice().sort(byName).map((m) => [m.name, members.filter((x) => x.ministryIds?.includes(m.id)).length]);
+    const byMinistry = ministryChoices(ministries).map(([id, label]) => [label, members.filter((x) => x.ministryIds?.includes(id)).length]);
     const church = recs.filter((a) => !a.ministryId);
     const monthsAtt = [...new Set(church.map((a) => monthKey(a.date)))].sort().reverse().slice(0, 12).map((mo) => { const rr = church.filter((a) => monthKey(a.date) === mo); return [mo, rr.length, Math.round(sum(rr, attendanceCount) / rr.length)]; });
     return [h('div', { class: 'grid wide' },
-      h('div', { class: 'card' }, h('b', {}, 'Membership'), h('table', {}, h('tbody', {}, byStatus.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))), h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', {}, h('b', {}, members.length)))))),
+      h('div', { class: 'card' }, h('b', {}, 'Membership'), h('table', {}, h('tbody', {}, byStatus.map(([k, v]) => h('tr', {}, h('td', {}, nice(k)), h('td', {}, v))), h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', {}, h('b', {}, members.length)))))),
       members.length > 0 && h('div', { class: 'card' }, h('b', {}, 'Men, women & children'), segmentDonut(genderSplit(members, today()), { centerLabel: 'members' })),
       h('div', { class: 'card' }, h('b', {}, 'Members per ministry'), byMinistry.length ? h('table', {}, h('tbody', {}, byMinistry.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))))) : empty('No ministries.')),
-      h('div', { class: 'card' }, h('b', {}, 'Average attendance by month'), monthsAtt.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Month', 'Services', 'Average'].map((t) => h('th', {}, t)))), h('tbody', {}, monthsAtt.map((rw) => h('tr', {}, rw.map((c) => h('td', {}, c)))))) : empty('No church-wide attendance yet.')))];
+      h('div', { class: 'card' }, h('b', {}, 'Average attendance by month'), monthsAtt.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Month', 'Services', 'Average'].map((t) => h('th', {}, t)))), h('tbody', {}, monthsAtt.map((rw) => h('tr', {}, rw.map((c, i) => h('td', {}, i === 0 && /^\d{4}-\d{2}$/.test(c) ? new Date(`${c}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : c)))))) : empty('No church-wide attendance yet.')))];
   };
 
   const page = () => [

@@ -100,7 +100,8 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     const special = specialOn(key, allServices);
     if (special) {
       items.push({ name: special.name, time: special.start || null, ministryId: undefined, serviceId: special.id, tab: 'services' });
-      for (const p of programmesRaw) if (dateKey(nextOccurrence(p.date, p.recurring)) === key) items.push({ name: p.name, time: null, programme: true, tab: 'programmes' });
+      // A programme that takes attendance IS this special week (its sessions), so it isn't listed a second time.
+      for (const p of programmesRaw) if (dateKey(nextOccurrence(p.date, p.recurring)) === key && special.programmeId !== p.id) items.push({ name: p.name, time: null, programme: true, tab: 'programmes' });
       return items.sort((a, b) => (timeOf(a.time) ?? 9999) - (timeOf(b.time) ?? 9999));
     }
     const svcs = servicesOnDay(day, weekly);
@@ -145,7 +146,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     if (!backupInfo.extraDir) attention.push({ tone: 'bad', ic: 'shield', cat: 'Backups', title: 'No USB backup yet', text: 'If this computer breaks, the records go with it. Turn on backups to a USB drive.', act: 'Set up USB backup', run: () => quick('settings', 'reveal:backup-card') });
     else if (driveDays === null || driveDays >= 7) attention.push({ tone: 'bad', ic: 'shield', cat: 'Backups', title: driveDays === null ? 'USB drive has no backup' : `USB backup is ${driveDays} days old`, text: 'Plug in the USB drive and press Back up now.', act: 'Open backups', run: () => quick('settings', 'reveal:backup-card') });
   }
-  if (wantsPeople && absent.length) attention.push({ tone: 'warn', ic: 'attendance', cat: 'Attendance', title: `${plural(absent.length, 'member')} missed 3 services`, text: `${firstNames(absent)} ${absent.length === 1 ? 'has' : 'have'} not been seen in the last 3 Sunday services.`, act: 'See who', run: () => { showMembersFiltered({ ids: absent.map((m) => m.id), label: 'Missed the last 3 services' }); go('members'); } });
+  // (Members who missed the last 3 services have their own card, "Haven't been coming", beside Faithful attenders.)
   if (wantsPeople && visitors.length) attention.push({ tone: 'blue', ic: 'members', cat: 'Visitors', title: `${plural(visitors.length, 'visitor')} to follow up`, text: `${firstNames(visitors)} — call or visit and invite them back.`, act: 'Open visitors', run: () => { showMembersFiltered({ status: 'visitor' }); go('members'); } });
   const usesDevice = members.some((m) => m.deviceUserId);
   const noDeviceId = usesDevice ? members.filter((m) => !m.deviceUserId && !['inactive', 'deceased'].includes(m.status)) : [];
@@ -213,29 +214,30 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     h('div', { class: 'tips-list' }, tips.slice(0, 4).map((t) => h('button', { type: 'button', class: 'tip', onclick: () => go(t.tab) },
       h('div', {}, h('b', {}, t.title), h('span', {}, t.text)), h('span', { class: 'tip-chev', 'aria-hidden': 'true' }, '›')))));
 
-  // ---- Faithful attenders: who came to the most Sunday services this year.
+  // ---- Faithful attenders: who came to the most church services this year (Sunday, Bible studies,
+  // prayer meetings: every whole-church register, not ministry meetings).
   const year = todayStr.slice(0, 4);
   const sundaysThisYear = church.filter((a) => a.date.startsWith(year));
   const faithful = sundaysThisYear.length >= 3 ? members.filter((m) => !['deceased'].includes(m.status))
     .map((m) => { const came = sundaysThisYear.filter((a) => seenIn(a, m.id)); return { m, n: came.length, late: came.filter((a) => a.lateIds?.includes(m.id)).length }; })
     .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.late - b.late || a.m.name.localeCompare(b.m.name)).slice(0, 5) : [];
   const faithfulCard = wantsPeople && h('div', { class: 'card faithful-card' },
-    h('div', { class: 'faithful-head' }, h('b', { class: 'faithful-title' }, h('span', { class: 'faithful-ico' }, icon('trophy', { size: 16 })), 'Faithful attenders'), h('span', { class: 'hint' }, `Sunday services in ${year}`)),
+    h('div', { class: 'faithful-head' }, h('b', { class: 'faithful-title' }, h('span', { class: 'faithful-ico' }, icon('trophy', { size: 16 })), 'Faithful attenders'), h('span', { class: 'hint' }, `Church services in ${year}`)),
     faithful.length ? h('ol', { class: 'faithful-list' }, faithful.map(({ m, n, late }, i) => h('li', {},
       h('span', { class: `faithful-rank r${i + 1}` }, i + 1), avatar(m.name, m.photo, 36),
       h('div', { class: 'faithful-who' }, h('b', {}, m.name), h('div', { class: 'meter' }, h('i', { style: `width:${Math.round((n / sundaysThisYear.length) * 100)}%` }))),
       h('div', { class: 'faithful-score' }, h('b', {}, `${n}/${sundaysThisYear.length}`), h('span', {}, late ? `${late} late` : 'never late')))))
-      : empty('Shows once 3 Sunday services are recorded this year.'));
+      : empty('Shows once 3 church services are recorded this year.'));
 
   // ---- Haven't been coming: members who missed the last 3 church services (the same people as the
   // "missed 3 services" card), longest away first, with a call / WhatsApp button and their last visit.
   const lastSeen = (id) => church.find((a) => seenIn(a, id))?.date ?? null; // church is newest first
   const away = absent.map((m) => ({ m, last: lastSeen(m.id) })).sort((a, b) => (a.last ?? '').localeCompare(b.last ?? ''));
   const openProfile = async (id) => { if (!tabs.includes('members')) return; (await import('./members.js')).showMemberProfile(id, { label: 'Home', tab: 'dashboard' }); go('members'); };
-  const awayCard = wantsPeople && recent.length === 3 && h('div', { class: 'card away-card' },
+  const awayCard = wantsPeople && h('div', { class: 'card away-card' },
     h('div', { class: 'faithful-head' }, h('b', { class: 'faithful-title' }, h('span', { class: 'faithful-ico away-ico' }, icon('userPlus', { size: 16 })), 'Haven’t been coming'),
       h('span', { class: 'hint' }, 'Missed the last 3 services')),
-    away.length ? h('div', {},
+    recent.length < 3 ? empty('Shows once 3 church services are recorded.') : away.length ? h('div', {},
       h('ul', { class: 'away-list' }, away.slice(0, 6).map(({ m, last }) => h('li', {},
         avatar(m.name, m.photo, 36),
         h('button', { type: 'button', class: 'away-who', onclick: () => openProfile(m.id), title: `Open ${m.name}'s profile` }, h('b', {}, m.name),
@@ -302,7 +304,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
         title = 'Giving, last six months';
         summary = `${money(cols.reduce((a, c) => a + c.v, 0))} in six months`;
       }
-      const max = Math.max(1, ...cols.map((c) => c.v));
+      const max = Math.max(1, ...cols.map((c) => c.v)), noGiving = cols.every((c) => !c.v);
       card.replaceChildren(
         h('div', { class: 'giving-chart-head' },
           h('div', {}, h('b', {}, title), h('span', { class: 'hint' }, summary)),
@@ -312,7 +314,9 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
             h('span', { class: 'giving-chart-month' }, monthName),
             h('button', { type: 'button', class: 'icon-btn', title: 'Later', 'aria-label': 'Later', disabled: giveOffset >= 0, onclick: () => { giveOffset = Math.min(0, giveOffset + 1); draw(); } }, h('span', { style: 'display:flex;transform:rotate(180deg)' }, icon('chevronLeft', { size: 16 }))))),
         h('div', { class: `daybars ${giveView}` },
-          h('div', { class: 'daybars-grid' }, [1, 0.5, 0].map((f) => h('div', { class: 'daybars-line' }, h('span', {}, f ? short(max * f) : '0')))),
+          // Nothing given in the period: no made-up scale (it read "1, 1, 0"), just a note across the empty chart.
+          h('div', { class: 'daybars-grid' }, [1, 0.5, 0].map((f) => h('div', { class: 'daybars-line' }, h('span', {}, f ? (noGiving ? '' : short(max * f)) : '0')))),
+          noGiving && h('div', { class: 'daybars-empty hint' }, giveView === 'days' ? `No giving recorded in ${monthName} yet.` : 'No giving recorded in these six months.'),
           h('div', { class: 'daybars-cols' }, cols.map((c) => h('div', { class: `dbar-col ${c.sunday ? 'sunday' : ''} ${c.today ? 'today' : ''} ${c.future ? 'future' : ''} ${c.minor ? 'minor' : ''}`.trim(), title: c.tip },
             h('div', { class: 'dbar-wrap' }, c.v > 0 && h('span', { class: 'dbar-val' }, short(c.v)), h('div', { class: 'dbar', style: `height:${(c.v / max) * 100}%` })),
             h('span', { class: 'dbar-day' }, c.label))))),
@@ -322,6 +326,10 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     return card;
   }
 
+  // The theme shows in its own year. Next year's theme already shows in December, when churches
+  // announce it (often at Watch Night); last year's stops showing once the year is over.
+  const themeYear = Number(cs.yearThemeYear ?? now.getFullYear());
+  const showTheme = !!cs.yearTheme && (themeYear === now.getFullYear() || (themeYear === now.getFullYear() + 1 && now.getMonth() === 11));
   return h('div', {},
     h('div', { class: 'dash-hero' },
       // An admin-picked background photo (Settings → Church profile) replaces the plain
@@ -337,7 +345,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
           h('div', { class: 'dash-hero-tagline' }, `${greeting}, ${firstName} 👋${cs.motto ? ` · ${cs.motto}` : ''}`))),
       h('div', { class: 'dash-hero-stats' }, heroStats.map((s) => h('div', { class: 'dash-hero-stat' }, h('b', {}, s.v), h('span', {}, s.l))))),
     // Theme of the year (Settings -> Church), in large type for everyone.
-    cs.yearTheme && h('div', { class: 'year-theme' },
+    showTheme && h('div', { class: 'year-theme' },
       h('span', { class: 'year-theme-label' }, `Theme for ${cs.yearThemeYear ?? new Date().getFullYear()}`),
       h('div', { class: 'year-theme-text' }, cs.yearTheme),
       cs.yearThemeVerse && h('span', { class: 'year-theme-verse' }, cs.yearThemeVerse)),
@@ -386,7 +394,6 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     wantsPeople && h('div', { class: 'grid wide' },
       list('Birthdays this month', birthdays, (m) => [h('b', {}, m.name), ` · ${fmtDate(m.birthday).replace(/,? \d{4}$/, '')}`], 'No birthdays recorded this month.', { all: true }),
       list('Visitors to follow up', visitors, (m) => [h('b', {}, m.name), m.phone ? ` · ${m.phone}` : ''], 'No visitors on the list.'),
-      list('Not seen in the last 3 services', absent, (m) => [h('b', {}, m.name), m.phone ? ` · ${m.phone}` : ''], recent.length < 3 ? 'Shows once 3 services are recorded.' : 'Everyone is attending. 🙌'),
       role !== 'treasurer' && list('Latest ministry updates', updates.sort((a, b) => b.date.localeCompare(a.date)), (u) => [h('b', {}, ministries.find((m) => m.id === u.ministryId)?.name ?? ''), `: ${u.text.slice(0, 80)}`], 'No updates posted yet.')),
     !members.length && !ministries.length && wantsPeople && h('div', { class: 'card' }, h('b', {}, 'Getting started'), h('ol', {}, h('li', {}, 'Add your ministries (Choir, Youth, Ushers…).'), h('li', {}, 'Add members and assign them to ministries.'),
       h('li', {}, 'Create login accounts for your ministry leaders under Staff.'), h('li', {}, 'Record attendance and giving each week.'))));

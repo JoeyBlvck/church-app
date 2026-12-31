@@ -1,4 +1,4 @@
-import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, barChart, attendanceCount, attendanceChecklist, bulkBar, sum, download, toCsv, pdfHeader, printPage } from '../ui.js';
+import { h, ministryChoices, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, barChart, attendanceCount, attendanceChecklist, bulkBar, sum, download, toCsv, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
 import { isXlsx, readXlsx } from '../xlsx.js';
@@ -41,12 +41,29 @@ export async function attendanceView({ repo, user, ministries, members, rerender
 
   const takeForm = (rec = {}) => {
     const checklist = attendanceChecklist(roster, rec);
-    const ministrySel = h('select', { name: 'ministryId' }, !isLeader && h('option', { value: '' }, 'Whole church'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), rec.ministryId));
+    const ministrySel = h('select', { name: 'ministryId' }, !isLeader && h('option', { value: '' }, 'Whole church'), opts(ministryChoices(ministries), rec.ministryId));
     const counter = h('span', { class: 'hint' });
     const recount = () => { const c = checklist.counts(); counter.textContent = `${c.present} present · ${c.late} late · ${c.excused} excused`; };
     checklist.onChange(recount);
-    // A new register starts on the weekly service held today (Services tab), else the first usual name.
-    const svc = h('input', { name: 'service', required: true, value: rec.service ?? specialOn(today(), servicesRaw)?.name ?? servicesOnDay(today(), weekly)[0]?.name ?? SERVICES[0], list: 'svc-list' });
+    // The register is named after what is held on its date (a special week, the weekly service, Sunday
+    // service) or, for a ministry, "<ministry> meeting", and the name follows the date and the ministry
+    // as they change, until someone types a name of their own.
+    const mById = Object.fromEntries(ministries.map((m) => [m.id, m]));
+    const suggestName = (date, ministryId) => (ministryId && mById[ministryId] ? `${mById[ministryId].name} meeting`
+      : specialOn(date, servicesRaw)?.name ?? servicesOnDay(date, weekly)[0]?.name ?? (dayNameFor(date) === 'Sunday' ? 'Sunday service' : SERVICES[0]));
+    let suggested = suggestName(rec.date ?? today(), rec.ministryId);
+    const svc = h('input', { name: 'service', required: true, value: rec.service ?? suggested, list: 'svc-list' });
+    let typedOwn = !!rec.id && rec.service !== suggested;
+    svc.addEventListener('input', () => { typedOwn = svc.value.trim() !== '' && svc.value !== suggested; });
+    // A ministry's register lists its own members (and those of its sub-ministries).
+    const membersOf = (id) => { const ids = new Set([id, ...ministries.filter((m) => m.parentId === id).map((m) => m.id)]); return roster.filter((p) => p.ministryIds?.some((x) => ids.has(x))).map((p) => p.id); };
+    const follow = () => {
+      const date = f.elements.date.value, mid = f.elements.ministryId.value;
+      const next = suggestName(date || today(), mid);
+      if (!typedOwn) svc.value = next;
+      suggested = next;
+      checklist.only(mid ? membersOf(mid) : null);
+    };
     const f = h('form', { onsubmit: async (e) => {
       e.preventDefault();
       const { presentIds, lateIds, excusedIds } = checklist.result();
@@ -62,6 +79,8 @@ export async function attendanceView({ repo, user, ministries, members, rerender
       roster.length > 0 && h('p', { class: 'hint' }, 'P = present · L = late · E = excused. Press a letter again to undo it.'),
       roster.length ? checklist.el : empty('Add members first to tick them present — or just enter a headcount.'),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, rec.id ? 'Save changes' : 'Save attendance')));
+    f.elements.date.addEventListener('change', follow); ministrySel.addEventListener('change', follow);
+    if (rec.ministryId || isLeader) follow();
     const dlg = modal(rec.id ? 'Edit attendance' : 'Take attendance', f, { wide: true }); recount();
   };
 
@@ -140,12 +159,15 @@ export async function attendanceView({ repo, user, ministries, members, rerender
     const entries = extractAttendanceEntries(rows);
     const { presentIds, unmatched } = planAttendanceImport(entries, members);
     const date = importDate.value || today();
-    const existing = recs.find((r) => r.date === date && r.service === 'Attendance upload' && !r.ministryId);
-    const merged = new Set([...(existing?.presentIds ?? []), ...presentIds]);
-    // Same upgrade-not-conflict reasoning as the device-log import above.
-    const lateIds = (existing?.lateIds ?? []).filter((id) => !merged.has(id));
+    // The list goes on what the church held that day (a special week, the weekly service, Sunday service),
+    // added to a register already taken for it, so the same day never ends up as two records.
+    const service = specialOn(date, servicesRaw)?.name ?? servicesOnDay(date, weekly)[0]?.name ?? (dayNameFor(date) === 'Sunday' ? 'Sunday service' : 'Attendance upload');
+    const existing = recs.find((r) => r.date === date && !r.ministryId && r.service === service) ?? recs.find((r) => r.date === date && !r.ministryId && r.service === 'Attendance upload');
+    // Someone already marked late stays late; someone marked excused who is on the list came after all.
+    const lateIds = existing?.lateIds ?? [];
+    const merged = new Set([...(existing?.presentIds ?? []), ...presentIds.filter((id) => !lateIds.includes(id))]);
     const excusedIds = (existing?.excusedIds ?? []).filter((id) => !merged.has(id));
-    await repo.save('attendance', { ...existing, date, service: 'Attendance upload', ministryId: undefined, presentIds: [...merged], lateIds, excusedIds, extra: existing?.extra ?? 0 });
+    await repo.save('attendance', { ...existing, date, service, ministryId: undefined, presentIds: [...merged], lateIds, excusedIds, extra: existing?.extra ?? 0 });
     let msg = `${presentIds.length} marked present`;
     if (unmatched.length) msg += `, ${unmatched.length} not matched: ${unmatched.slice(0, 8).join(', ')}${unmatched.length > 8 ? '…' : ''}`;
     toast(msg, presentIds.length ? 'ok' : 'err');
@@ -222,7 +244,7 @@ export async function attendanceView({ repo, user, ministries, members, rerender
 
     const controls = h('div', { class: 'filters' },
       !isLeader && ministries.length > 0 && h('select', { onchange: (e) => { ministryFilter = e.target.value; currentPage = 1; drawTable(); } },
-        h('option', { value: '' }, 'All ministries'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), ministryFilter)),
+        h('option', { value: '' }, 'All ministries'), opts(ministryChoices(ministries), ministryFilter)),
       h('select', { 'aria-label': 'Sort by date', onchange: (e) => { sortDir = e.target.value; currentPage = 1; drawTable(); } },
         opts([['desc', 'Newest first'], ['asc', 'Oldest first']], sortDir)),
       h('select', { 'aria-label': 'Records per page', onchange: (e) => { pageSize = Number(e.target.value); currentPage = 1; drawTable(); } },

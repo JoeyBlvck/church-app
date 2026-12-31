@@ -166,6 +166,10 @@ export function createBackupManager({ db, dbPath, dataDir, defaultDir, now = () 
     const s = readSettings();
     if (!dir) { delete s.extraDir; writeSettings(s); return; }
     if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw new BackupError('Pick a drive or a full folder path, such as E:\\ChurchFlow Backups.');
+    // The drive itself must be there: a folder can be made on it, but never a made-up drive
+    // (/Volumes/USB DRIVE on a Mac, E:\ on Windows) when the stick isn't plugged in.
+    const driveRoot = /^\/Volumes\/[^/]+/.exec(dir)?.[0] ?? (/^[A-Za-z]:[\\/]/.test(dir) ? dir.slice(0, 3) : null);
+    if (driveRoot && !fs.existsSync(driveRoot)) throw new BackupError(`Could not find the drive ${driveRoot}. Is the USB drive plugged in?`);
     try {
       fs.mkdirSync(dir, { recursive: true });
       const probe = path.join(dir, `.write-test-${Date.now()}`);

@@ -1,9 +1,9 @@
 // Annual programme calendar: a short list of church-wide events (Harvest, Watch Night,
 // Annual Convention…), each optionally repeating every year on the same date. The
 // dashboard shows whichever of these fall within the next two weeks, with a countdown.
-import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage } from '../ui.js';
+import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage, memberChoices } from '../ui.js';
 import { icon } from '../icons.js';
-import { timePicker, fmtTime } from '../ui.js';
+import { timePicker, fmtTime, badTimeRange } from '../ui.js';
 import { linkProgrammeSession, rollYearlyProgrammes, sessionDaysOf } from '../programme-link.js';
 
 const REG_STATUSES = ['registered', 'attended', 'cancelled'];
@@ -51,7 +51,7 @@ export async function programmesView({ repo, user, members, rerender, go }) {
       const alreadyIn = new Set(regsFor(p.id).filter((r) => r.status !== 'cancelled').map((r) => r.memberId).filter(Boolean));
       const pickable = members.filter((m) => !alreadyIn.has(m.id)).sort(byName);
       const mode = h('select', { name: 'mode' }, h('option', { value: 'member' }, 'An existing member'), h('option', { value: 'guest' }, 'A guest (not yet a member)'));
-      const memberField = field('Member', h('select', { name: 'memberId' }, pickable.length ? opts(pickable.map((m) => [m.id, m.name])) : h('option', { value: '' }, 'Everyone is already registered')));
+      const memberField = field('Member', h('select', { name: 'memberId' }, pickable.length ? opts(memberChoices(pickable)) : h('option', { value: '' }, 'Everyone is already registered')));
       const guestFields = h('div', { class: 'row' }, field('Name', h('input', { name: 'name', placeholder: 'Guest name' })), field('Phone', h('input', { name: 'phone', placeholder: 'Optional' })));
       guestFields.hidden = true;
       mode.onchange = () => { const isGuest = mode.value === 'guest'; memberField.hidden = isGuest; guestFields.hidden = !isGuest; };
@@ -197,7 +197,7 @@ export async function programmesView({ repo, user, members, rerender, go }) {
         location: val(f, 'location'), notes: val(f, 'notes'), takeAttendance: take,
         start: take ? val(f, 'start') || undefined : p.start, end: take ? val(f, 'end') || undefined : p.end,
         sessionDays: take ? sessionDaysOf({ sessionDays: val(f, 'sessionDays') }) : p.sessionDays };
-      if (take && rec.start && rec.end && rec.end.padStart(5, '0') <= rec.start.padStart(5, '0')) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
+      if (take && badTimeRange(rec.start, rec.end)) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
       try {
         delete rec.occ; delete rec.days;
         const id = await repo.save('programmes', rec); rec.id = rec.id ?? id;

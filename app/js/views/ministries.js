@@ -1,4 +1,4 @@
-import { h, field, val, timePicker, opts, byName, sum, money, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, monthKey, signedAmount, photoPicker, attendanceCount, attendanceChecklist, avatar } from '../ui.js';
+import { h, field, val, timePicker, opts, byName, sum, money, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, monthKey, signedAmount, photoPicker, attendanceCount, attendanceChecklist, avatar, niceOpts, amountLooksRight } from '../ui.js';
 import { showMemberProfile } from './members.js';
 import { icon } from '../icons.js';
 import { TYPES, METHODS, post } from './finance.js';
@@ -257,7 +257,7 @@ export async function ministriesView({ repo, user, ministries, members, rerender
       const f = h('form', { onsubmit: async (e) => {
         e.preventDefault();
         const amount = Number(val(f, 'amount'));
-        if (!(amount > 0)) return toast('Enter an amount above zero.', 'err');
+        if (!(amount > 0)) return toast('Enter an amount above zero.', 'err'); if (!(await amountLooksRight(amount))) return;
         const payload = { date: val(f, 'date'), type: val(f, 'type'), amount, method: val(f, 'method'), memberId: val(f, 'memberId') || undefined, ministryId: m.id, note: val(f, 'note') };
         if (t.id) {
           await post(repo, user, t, { reverses: t.id, note: `Correction — reverses entry from ${fmtDate(t.date)}` });
@@ -271,9 +271,9 @@ export async function ministriesView({ repo, user, ministries, members, rerender
         voided && h('p', { class: 'hint' }, t.reverses ? 'This is a reversal entry.' : 'This entry has been reversed — it is settled and can no longer be changed.'),
         h('div', { class: 'row' },
           field('Date', h('input', { name: 'date', type: 'date', value: t.date ?? today(), required: true, disabled: voided })),
-          field('Type', h('select', { name: 'type', disabled: voided }, opts(TYPES, t.type ?? 'tithe'))),
+          field('Type', h('select', { name: 'type', disabled: voided }, opts(niceOpts(TYPES), t.type ?? 'tithe'))),
           field('Amount', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0.01', required: true, value: t.amount ?? '', inputmode: 'decimal', disabled: voided })),
-          field('Method', h('select', { name: 'method', disabled: voided }, opts(METHODS, t.method))),
+          field('Method', h('select', { name: 'method', disabled: voided }, opts(niceOpts(METHODS), t.method))),
           field('Member (optional)', memberSel),
           field('Note / reference', h('input', { name: 'note', value: t.note ?? '', placeholder: 'e.g. MoMo ref', disabled: voided }))),
         h('p', { class: 'actions' },

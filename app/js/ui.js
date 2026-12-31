@@ -51,7 +51,33 @@ export const isNetworkError = (ex) => ex instanceof TypeError;
 // else — e.g. any time after 8pm Eastern time is already "tomorrow" in UTC).
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const money = (n) => `${CURRENCY} ${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// How a stored word is shown: "tithe" -> "Tithe", "mobile money" -> "Mobile money" (types, methods, account kinds).
+export const nice = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : '');
+export const niceOpts = (list) => list.map((x) => [x, nice(x)]);
 export const byName = (a, b) => (a.name ?? '').localeCompare(b.name ?? '');
+// Members for a drop-down, A to Z, as [id, label]. Two people with the same name are told apart by
+// their clock-in ID or phone ("Ama Mensah · ID 1001").
+// A name to show for each member, with the clock-in ID (or phone) added when two people share
+// the name: namer(members)(m) -> "Ama Mensah · ID 1001".
+export function namer(members) {
+  const count = new Map(); for (const m of members ?? []) { const k = (m.name ?? '').trim().toLowerCase(); count.set(k, (count.get(k) ?? 0) + 1); }
+  return (m) => { const tag = m.deviceUserId ? `ID ${m.deviceUserId}` : m.phone; return count.get((m.name ?? '').trim().toLowerCase()) > 1 && tag ? `${m.name} · ${tag}` : m.name; };
+}
+export function memberChoices(members) {
+  const count = new Map(); for (const m of members) { const k = (m.name ?? '').trim().toLowerCase(); count.set(k, (count.get(k) ?? 0) + 1); }
+  return members.slice().sort(byName).map((m) => {
+    const dup = count.get((m.name ?? '').trim().toLowerCase()) > 1, tag = m.deviceUserId ? `ID ${m.deviceUserId}` : m.phone;
+    return [m.id, dup && tag ? `${m.name} · ${tag}` : m.name];
+  });
+}
+// Ministries for a drop-down: each main ministry followed by its sub-ministries, shown as
+// "Women's Ministry › Joy", as [id, label] pairs for opts().
+export function ministryChoices(ministries) {
+  const byId = Object.fromEntries((ministries ?? []).map((m) => [m.id, m]));
+  const isSub = (m) => m.parentId && byId[m.parentId];
+  return ministries.filter((m) => !isSub(m)).sort(byName)
+    .flatMap((m) => [[m.id, m.name], ...ministries.filter((c) => c.parentId === m.id).sort(byName).map((c) => [c.id, `${m.name} › ${c.name}`])]);
+}
 export const sum = (xs, f = (x) => x) => xs.reduce((s, x) => s + Number(f(x) || 0), 0);
 export const fmtDate = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 // Whole years since a plain YYYY-MM-DD birthday, as of today — used next to a member's
@@ -100,25 +126,34 @@ export function attendanceChecklist(people, rec) {
   const statusOf = (p) => (rec.presentIds?.includes(p.id) ? 'present' : rec.lateIds?.includes(p.id) ? 'late' : rec.excusedIds?.includes(p.id) ? 'excused' : null);
   const status = new Map(people.map((p) => [p.id, statusOf(p)]));
   const STATUS_BTNS = [['present', 'P', 'Present'], ['late', 'L', 'Late'], ['excused', 'E', 'Excused']];
-  let onChange = () => {};
+  let onChange = () => {}, scope = null;
+  // Two people with the same name are told apart by their clock-in ID (or phone).
+  const seen = new Map(); for (const p of people) { const k = (p.name ?? '').trim().toLowerCase(); seen.set(k, (seen.get(k) ?? 0) + 1); }
+  const tag = (p) => (seen.get((p.name ?? '').trim().toLowerCase()) > 1 ? (p.deviceUserId ? `ID ${p.deviceUserId}` : p.phone || '') : '');
+  const inScope = (id) => !scope || scope.has(id);
   const rows = people.map((p) => {
     const group = h('div', { class: 'att-status-group' });
     const redraw = () => group.replaceChildren(...STATUS_BTNS.map(([key, short, label]) =>
       h('button', { type: 'button', class: `att-status att-status-${key}${status.get(p.id) === key ? ' on' : ''}`, title: `Mark ${label.toLowerCase()}`,
         onclick: () => { status.set(p.id, status.get(p.id) === key ? null : key); redraw(); onChange(); } }, short)));
     redraw();
-    return { p, redraw, el: h('div', { class: 'att-row' }, h('span', { class: 'att-name' }, p.name), group) };
+    return { p, redraw, el: h('div', { class: 'att-row' }, h('span', { class: 'att-name' }, p.name, tag(p) && h('span', { class: 'att-tag' }, tag(p))), group) };
   });
+  let query = '';
+  const show = () => rows.forEach(({ p, el }) => { el.hidden = !inScope(p.id) || (query && !p.name.toLowerCase().includes(query.toLowerCase())); });
   return {
     el: h('div', { class: 'checklist att-checklist' }, rows.map((r) => r.el)),
     onChange: (fn) => { onChange = fn; },
-    filter: (q) => rows.forEach(({ p, el }) => (el.hidden = q && !p.name.toLowerCase().includes(q.toLowerCase()))),
+    filter: (q) => { query = q ?? ''; show(); },
+    // Only these people (a ministry's members), or everyone again with null. Marks on people
+    // outside it are kept but not saved or counted.
+    only: (ids) => { scope = ids ? new Set(ids) : null; show(); onChange(); },
     markAllShown: () => { rows.forEach(({ p, el, redraw }) => { if (!el.hidden) status.set(p.id, 'present'); redraw(); }); onChange(); },
     clear: () => { rows.forEach(({ p, redraw }) => { status.set(p.id, null); redraw(); }); onChange(); },
-    counts: () => { const c = { present: 0, late: 0, excused: 0 }; for (const s of status.values()) if (s) c[s]++; return c; },
+    counts: () => { const c = { present: 0, late: 0, excused: 0 }; for (const [id, s] of status) if (s && inScope(id)) c[s]++; return c; },
     result: () => {
       const out = { presentIds: [], lateIds: [], excusedIds: [] };
-      for (const [id, s] of status) { if (s === 'present') out.presentIds.push(id); else if (s === 'late') out.lateIds.push(id); else if (s === 'excused') out.excusedIds.push(id); }
+      for (const [id, s] of status) { if (!inScope(id)) continue; if (s === 'present') out.presentIds.push(id); else if (s === 'late') out.lateIds.push(id); else if (s === 'excused') out.excusedIds.push(id); }
       return out;
     },
   };
@@ -135,6 +170,14 @@ export const val = (form, name) => form.elements[name].value.trim();
 // follows the computer's clock setting, so on a Mac set to 24-hour time it has no AM / PM and "1" means
 // 1 in the morning. The value is still kept as "13:00" (24-hour) in a hidden box named `name`, so
 // val(form, name) reads it like any other field. Empty hour = no time.
+// Start and end times ("HH:MM") that can't be right: the end is not after the start. An evening start
+// with a morning end (a Watch Night from 9 PM to 1 AM) runs past midnight, so that one is fine.
+export function badTimeRange(start, end) {
+  if (!start || !end) return false;
+  const a = start.padStart(5, '0'), b = end.padStart(5, '0');
+  if (b > a) return false;
+  return !(a >= '12:00' && b < '12:00');
+}
 export function timePicker(name, value = '', { required = false } = {}) {
   const m = String(value ?? '').match(/^(\d{1,2}):(\d{2})/);
   const h24 = m ? Number(m[1]) : null, min = m ? m[2] : '00';
@@ -206,7 +249,29 @@ export function passwordField(label, { name = 'password', autocomplete = 'curren
 }
 
 // ---- toast ----
+// The server's short error codes, said the way a person would.
+const PLAIN_ERRORS = {
+  'current password is wrong': 'Your current password is not right. Check it and try again.',
+  'invalid credentials': 'That email or password is not right.',
+  'email in use': 'Someone already signs in with that email. Use a different one.',
+  forbidden: 'Your account is not allowed to do that. Ask the super admin.',
+  unauthorized: 'You have been signed out. Please sign in again.',
+  'not found': 'That record could not be found. It may have been deleted.',
+  'no such user': 'That login could not be found. It may have been deleted.',
+  'no such member': 'That member could not be found. They may have been deleted.',
+  'leader needs ministryIds': 'Pick the ministry this leader leads.',
+  'bad role': 'Pick a role for this login.',
+  '8+ char password required': 'The password needs at least 8 characters.',
+  'name, email and 8+ char password required': 'Fill in the name, the email, and a password of at least 8 characters.',
+  'name is required': 'Fill in the name.',
+  'name and email required': 'Fill in the name and the email.',
+  'message is required': 'Write the message first.',
+  'too large': 'That is too big to save. Try a smaller photo or file.',
+  suspended: 'This account is switched off. Ask the super admin.',
+};
+export const plainError = (msg) => PLAIN_ERRORS[String(msg ?? '').trim().toLowerCase()] ?? msg;
 export function toast(msg, kind = 'ok') {
+  if (kind === 'err') msg = plainError(msg);
   let box = document.getElementById('toasts');
   if (!box) { box = h('div', { id: 'toasts' }); document.body.append(box); }
   while (box.children.length >= 3) box.firstChild.remove();
@@ -237,6 +302,13 @@ export function modal(title, body, { wide = false, xwide = false, onClose } = {}
   return { close, el: back };
 }
 
+// A very large amount is asked about once before it is saved: one extra 0 (or nine) typed by mistake
+// would otherwise sit in the books until someone reversed it.
+export const BIG_AMOUNT = 100_000;
+export async function amountLooksRight(amount) {
+  if (!(amount >= BIG_AMOUNT)) return true;
+  return confirmDialog(`That is ${money(amount)}. Is that amount right?`, 'Yes, save it');
+}
 export function confirmDialog(message, action = 'Delete') {
   return new Promise((resolve) => {
     const m = modal('Please confirm', h('div', {}, h('p', {}, message),

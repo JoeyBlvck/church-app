@@ -1115,7 +1115,9 @@ svg.chart:not(.donut):not(.ring) { margin-inline:auto; } /* a bar chart sits in 
      on top of it. */
   .mobile-more-sheet button.on { background:var(--pill); color:var(--primary-text); font-weight:650; }
   main { padding:14px 14px 30px; }
-  .bar.top { margin:-14px -14px 10px; padding:12px 14px; }
+  .bar.top { margin:-14px -14px 10px; padding:12px 14px; flex-wrap:nowrap; gap:8px; }
+  /* search, bell and your account button share one row on a phone */
+  .bar.top .topsearch-wrap { flex:1 1 auto; min-width:0; max-width:none; }
   .account .who { display:none; }
   .account { border-left:0; padding-left:0; margin-left:0; }
   .backdrop { padding:0; align-items:flex-end; }
@@ -1539,3 +1541,10 @@ button.hint.warn-text.link-btn { text-align:left; text-decoration:underline; col
 .prog-takes { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:4px 0 12px; padding:9px 12px; border-radius:12px; background:color-mix(in srgb, var(--primary) 7%, transparent); color:var(--primary-text, var(--primary)); font-size:13.5px; }
 .prog-takes .btn { margin-left:auto; }
 .prog-made { color:var(--primary-text, var(--primary)); }
+/* the daily giving chart with nothing in it yet */
+.daybars-empty { position:absolute; inset:0 0 24px 44px; display:flex; align-items:center; justify-content:center; font-size:14px; pointer-events:none; }
+@media (max-width:760px) { .daybars-empty { left:34px; } }
+/* two people with the same name in a register: their clock-in ID or phone beside the name */
+.att-tag { margin-left:8px; font-size:11.5px; font-weight:600; color:var(--mute); }
+/* phone: the money totals on Tithes and giving tabs stay on one line */
+@media (max-width:760px) { .giving-stats .stat b { font-size:19px; white-space:nowrap; } }

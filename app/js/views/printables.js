@@ -2,7 +2,7 @@
 // and member ID cards. Each opens in a preview window and prints with the same window.print()
 // routine the receipts use (the body.printing-modal class hides the rest of the page), so they
 // work the same on a browser, a phone and the Windows program, and "Save as PDF" is the same dialog.
-import { h, opts, byName, today, fmtDate, modal, pdfHeader, avatar, printPage } from '../ui.js';
+import { h, ministryChoices, opts, byName, today, fmtDate, modal, pdfHeader, avatar, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -73,7 +73,7 @@ export function idCards({ members, ministries, churchName, cs, user, ministryId,
 // The card on the Reports page that opens the three sheets above.
 export function printablesCard({ members, ministries, churchName, cs, user }) {
   const monthSel = h('select', {}, MONTHS.map((n, i) => h('option', { value: i, selected: i === new Date().getMonth() }, n)));
-  const minOpts = () => [h('option', { value: '' }, 'Whole church'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]))];
+  const minOpts = () => [h('option', { value: '' }, 'Whole church'), opts(ministryChoices(ministries))];
   const sheetMin = h('select', {}, ...minOpts());
   const cardMin = h('select', {}, ...minOpts());
   const ctx = { members, ministries, churchName, cs, user };

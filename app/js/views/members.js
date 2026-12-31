@@ -1,4 +1,4 @@
-import { h, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthday, modal, menu, confirmDialog, toast, download, toCsv, empty, attendanceCount, avatar, photoPicker, bulkBar, pdfHeader, printPage } from '../ui.js';
+import { h, ministryChoices, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthday, modal, menu, confirmDialog, toast, download, toCsv, empty, attendanceCount, avatar, photoPicker, bulkBar, pdfHeader, printPage, niceOpts, amountLooksRight } from '../ui.js';
 import { icon } from '../icons.js';
 import { idCards } from './printables.js';
 import { parseCSV } from '../csv.js';
@@ -256,7 +256,7 @@ export async function membersView(ctx) {
   };
   const bulkMinistryChange = (ids, mode) => {
     if (!ministries.length) return toast('No ministries to assign yet — add one under Ministries first.', 'err');
-    const minSel = h('select', {}, opts(ministries.slice().sort(byName).map((m) => [m.id, m.name])));
+    const minSel = h('select', {}, opts(ministryChoices(ministries)));
     const verb = mode === 'add' ? 'Add' : 'Remove';
     const dlg = modal(`${verb} ${ids.length} member${ids.length === 1 ? '' : 's'} ${mode === 'add' ? 'to' : 'from'} a ministry`, h('form', { onsubmit: async (e) => {
       e.preventDefault();
@@ -371,14 +371,14 @@ export async function membersView(ctx) {
 
     const givingForm = canSeeGiving && h('form', { class: 'row', onsubmit: async (e) => { e.preventDefault();
       const amount = Number(val(givingForm, 'amount'));
-      if (!(amount > 0)) return toast('Enter an amount above zero.', 'err');
+      if (!(amount > 0)) return toast('Enter an amount above zero.', 'err'); if (!(await amountLooksRight(amount))) return;
       await repo.save('transactions', { type: val(givingForm, 'type'), amount, method: val(givingForm, 'method'),
         memberId: m.id, date: val(givingForm, 'date'), at: Date.now(), recordedBy: user.name });
       toast('Giving recorded'); rerender();
     } },
       field('Type', h('select', { name: 'type' }, opts(typesFor(cs).filter((t) => t !== 'expense' && t !== 'pledge payment'), 'tithe'))),
       field('Amount', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0.01', required: true, inputmode: 'decimal' })),
-      field('Method', h('select', { name: 'method' }, opts(METHODS))),
+      field('Method', h('select', { name: 'method' }, opts(niceOpts(METHODS)))),
       field('Date', h('input', { name: 'date', type: 'date', value: today(), required: true })),
       h('p', { class: 'actions' }, h('button', { class: 'btn sm' }, icon('plus', { size: 14 }), 'Record giving')));
 
@@ -519,7 +519,7 @@ export async function membersView(ctx) {
   const count = h('span', { class: 'hint' });
   const pdfMeta = h('div', { class: 'pdf-header-meta' });
   const draw = () => {
-    const rows = list.filter((m) => (!state.q || `${m.name} ${m.phone} ${m.phone2 ?? ''} ${m.email} ${hName[m.householdId] ?? ''}`.toLowerCase().includes(state.q))
+    const rows = list.filter((m) => (!state.q || `${m.name} ${m.phone} ${m.phone2 ?? ''} ${m.email} ${hName[m.householdId] ?? ''} ${m.deviceUserId ? `id ${m.deviceUserId} ${m.deviceUserId}` : ''}`.toLowerCase().includes(state.q))
       && (!state.status || m.status === state.status) && (!state.ministry || m.ministryIds?.includes(state.ministry))
       && (!state.gender || genderOf(m) === state.gender)
       && (!state.clockin || (state.clockin === 'has') === hasId(m))
@@ -647,8 +647,8 @@ export async function membersView(ctx) {
   const filtersBlock = h('div', { class: 'people-filters' }, onlyBar,
     h('label', {}, 'Currently showing'),
     h('select', { onchange: (e) => { state.status = e.target.value; draw(); } }, h('option', { value: '' }, 'Everyone'), opts(STATUSES, state.status)),
-    h('input', { type: 'search', placeholder: 'Search name, phone, family…', value: initialQuery, oninput: (e) => { state.q = e.target.value.toLowerCase(); draw(); } }),
-    ministries.length > 1 && h('select', { onchange: (e) => { state.ministry = e.target.value; draw(); } }, h('option', { value: '' }, 'All ministries'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]))),
+    h('input', { type: 'search', placeholder: 'Search name, phone, clock-in ID, family…', value: initialQuery, oninput: (e) => { state.q = e.target.value.toLowerCase(); draw(); } }),
+    ministries.length > 1 && h('select', { onchange: (e) => { state.ministry = e.target.value; draw(); } }, h('option', { value: '' }, 'All ministries'), opts(ministryChoices(ministries))),
     // Gender and clock-in ID side by side (Home's "Add IDs" opens the list with "No clock-in ID" chosen).
     h('div', { class: 'people-filter-pair' },
       h('select', { 'aria-label': 'Gender', onchange: (e) => { state.gender = e.target.value; draw(); } },

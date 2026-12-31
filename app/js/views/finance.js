@@ -1,10 +1,11 @@
-import { h, field, val, opts, byName, sum, money, today, fmtDate, monthKey, modal, confirmDialog, toast, download, toCsv, empty, barChart, signedAmount, pdfHeader, dateKey, printPage } from '../ui.js';
+import { h, ministryChoices, field, val, opts, byName, sum, money, today, fmtDate, monthKey, modal, confirmDialog, toast, download, toCsv, empty, barChart, signedAmount, pdfHeader, dateKey, printPage, nice, niceOpts, memberChoices, amountLooksRight } from '../ui.js';
 import { icon } from '../icons.js';
 import { givingRegister } from './giving.js';
 
 export const TYPES = ['tithe', 'offering', 'welfare', 'pledge payment', 'donation', 'expense'];
 export const METHODS = ['cash', 'mobile money', 'bank', 'cheque', 'card'];
 export const ACCOUNT_TYPES = ['bank', 'mobile money', 'cash', 'other'];
+
 const INCOME = (t) => t.type !== 'expense';
 // The church's own giving types (Finance -> + Add tab: Welfare, Building levy, Harvest…), kept in the
 // church settings as givingTabs: [{ name, type }]. typesFor() is every type a form should offer.
@@ -71,10 +72,10 @@ export async function financeView({ repo, user, ministries, members, rerender, g
   // ---------- add / correct / reverse a transaction ----------
   const txForm = (t = {}) => {
     const voided = t.id && (t.reverses || reversalOf[t.id]);   // this entry, or the one it reverses, is settled
-    const memberSel = h('select', { name: 'memberId', disabled: voided }, h('option', { value: '' }, '— none —'), opts(members.slice().sort(byName).map((m) => [m.id, m.name]), t.memberId));
+    const memberSel = h('select', { name: 'memberId', disabled: voided }, h('option', { value: '' }, '— none —'), opts(memberChoices(members), t.memberId));
     const pledgeSel = h('select', { name: 'pledgeId', disabled: voided });
     const pledgeBox = field('Towards pledge', pledgeSel);
-    const typeSel = h('select', { name: 'type', disabled: voided }, opts([...new Set([...allTypes, t.type ?? 'tithe'])], t.type ?? 'tithe'));
+    const typeSel = h('select', { name: 'type', disabled: voided }, opts(niceOpts([...new Set([...allTypes, t.type ?? 'tithe'])]), t.type ?? 'tithe'));
     // Which account it landed in / which fund it's designated for — both optional, and only
     // offered to whoever can actually see the Accounts & Funds tab (see canManageFinance above);
     // a leader still posts their own ministry's transactions exactly as before, just without
@@ -91,7 +92,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
     const f = h('form', { onsubmit: async (e) => {
       e.preventDefault();
       const amount = Number(val(f, 'amount'));
-      if (!(amount > 0)) return toast('Enter an amount above zero.', 'err');
+      if (!(amount > 0)) return toast('Enter an amount above zero.', 'err'); if (!(await amountLooksRight(amount))) return;
       const payload = { date: val(f, 'date'), type: val(f, 'type'), amount, method: val(f, 'method'), memberId: val(f, 'memberId') || undefined,
         ministryId: val(f, 'ministryId') || undefined, pledgeId: (!pledgeBox.hidden && val(f, 'pledgeId')) || undefined, note: val(f, 'note'),
         accountId: (canManageFinance && val(f, 'accountId')) || undefined, fundId: (canManageFinance && val(f, 'fundId')) || undefined };
@@ -109,8 +110,8 @@ export async function financeView({ repo, user, ministries, members, rerender, g
       h('div', { class: 'row' },
         field('Date', h('input', { name: 'date', type: 'date', value: t.date ?? today(), required: true, disabled: voided })), field('Type', typeSel),
         field('Amount', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0.01', required: true, value: t.amount ?? '', inputmode: 'decimal', disabled: voided })),
-        field('Method', h('select', { name: 'method', disabled: voided }, opts(METHODS, t.method))), field('Member (optional)', memberSel),
-        field('Ministry', h('select', { name: 'ministryId', disabled: voided }, !isLeader && h('option', { value: '' }, 'Church-wide'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), t.ministryId))),
+        field('Method', h('select', { name: 'method', disabled: voided }, opts(niceOpts([...new Set([...METHODS, ...(t.method ? [t.method] : [])])]), t.method))), field('Member (optional)', memberSel),
+        field('Ministry', h('select', { name: 'ministryId', disabled: voided }, !isLeader && h('option', { value: '' }, 'Church-wide'), opts(ministryChoices(ministries), t.ministryId))),
         pledgeBox, accountBox, fundBox, field('Note / reference', h('input', { name: 'note', value: t.note ?? '', placeholder: 'e.g. MoMo ref', disabled: voided }))),
       h('p', { class: 'actions' },
         !voided && h('button', { class: 'btn' }, t.id ? 'Post correction' : 'Record'),
@@ -121,7 +122,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
 
   const receipt = (t) => {
     const m = modal('Receipt', h('div', { class: 'receipt' }, pdfHeader(churchName, cs, 'Receipt', null, user.name), h('h3', { class: 'noprint' }, 'Receipt'), h('p', {}, `Date: ${fmtDate(t.date)}`), h('p', {}, `Received from: ${memName[t.memberId] ?? 'Anonymous'}`),
-      h('p', {}, `For: ${t.type}${t.ministryId ? ' · ' + mName[t.ministryId] : ''}`), h('p', {}, `Method: ${t.method ?? ''}${t.note ? ' · ' + t.note : ''}`), h('p', { class: 'big' }, money(t.amount)),
+      h('p', {}, `For: ${nice(t.type)}${t.ministryId ? ' · ' + mName[t.ministryId] : ''}`), h('p', {}, `Method: ${nice(t.method)}${t.note ? ' · ' + t.note : ''}`), h('p', { class: 'big' }, money(t.amount)),
       h('p', { class: 'hint' }, `Recorded by ${t.recordedBy ?? ''}`), h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => printPage({ classes: ['printing-modal'] }) }, icon('print', { size: 15 }), 'Print'))));
   };
 
@@ -130,7 +131,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
     const f = h('form', { onsubmit: async (e) => { e.preventDefault();
       await repo.save('pledges', { ...p, memberId: val(f, 'memberId'), title: val(f, 'title'), amount: Number(val(f, 'amount')), startDate: val(f, 'startDate'), endDate: val(f, 'endDate') });
       dlg.close(); toast('Pledge saved'); rerender(); } },
-      h('div', { class: 'row' }, field('Member', h('select', { name: 'memberId', required: true }, h('option', { value: '' }, 'Choose…'), opts(members.slice().sort(byName).map((m) => [m.id, m.name]), p.memberId))),
+      h('div', { class: 'row' }, field('Member', h('select', { name: 'memberId', required: true }, h('option', { value: '' }, 'Choose…'), opts(memberChoices(members), p.memberId))),
         field('Pledge for', h('input', { name: 'title', required: true, value: p.title ?? '', placeholder: 'Building fund 2026' })),
         field('Amount pledged', h('input', { name: 'amount', type: 'number', min: '1', step: '0.01', required: true, value: p.amount ?? '' })),
         field('Start', h('input', { name: 'startDate', type: 'date', value: p.startDate ?? today() })), field('Due by', h('input', { name: 'endDate', type: 'date', value: p.endDate ?? '' }))),
@@ -150,7 +151,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
       await repo.save('accounts', { ...a, name: val(f, 'name'), type: val(f, 'type'), openingBalance: Number(val(f, 'openingBalance')) || 0, notes: val(f, 'notes') });
       dlg.close(); toast('Account saved'); rerender(); } },
       h('div', { class: 'row' }, field('Account name', h('input', { name: 'name', required: true, value: a.name ?? '', placeholder: 'Main church account' })),
-        field('Type', h('select', { name: 'type' }, opts(ACCOUNT_TYPES, a.type ?? 'bank'))),
+        field('Type', h('select', { name: 'type' }, opts(niceOpts(ACCOUNT_TYPES), a.type ?? 'bank'))),
         field('Opening balance', h('input', { name: 'openingBalance', type: 'number', step: '0.01', value: a.openingBalance ?? 0 }), "Whatever it held before you started tracking it here — today's transactions add or subtract from this.")),
       field('Notes', h('textarea', { name: 'notes', rows: 2 }, a.notes ?? '')),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save'),
@@ -228,7 +229,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
     if (filterKey !== lastFilters) { state.limit = 50; lastFilters = filterKey; }
     const shown = rows.slice(0, state.limit);
     const months = [...Array(6)].map((_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (5 - i)); return dateKey(d).slice(0, 7); }); // local month, not UTC (toISOString would shift near a month boundary)
-    const chart = months.map((mo) => ({ label: mo.slice(5), value: sum(tx.filter((t) => monthKey(t.date) === mo), incomeAmt) }));
+    const chart = months.map((mo) => ({ label: new Date(`${mo}-01T00:00:00`).toLocaleDateString(undefined, { month: 'short' }), value: sum(tx.filter((t) => monthKey(t.date) === mo), incomeAmt) }));
     const exportCsv = () => download(`finance-${state.from}_${state.to}.csv`, toCsv([['date', 'type', 'amount', 'method', 'member', 'ministry', 'note', 'recorded by', 'reverses', 'corrects'],
       ...rows.map((t) => [t.date, t.type, t.amount, t.method, memName[t.memberId], mName[t.ministryId], t.note, t.recordedBy, t.reverses ?? '', t.correctsId ?? ''])]), 'text/csv');
     // Export PDF — same window.print() masthead+table trick as Members' own "Export PDF"
@@ -241,8 +242,8 @@ export async function financeView({ repo, user, ministries, members, rerender, g
     const printTable = h('table', { class: 'print-table' },
       h('thead', {}, h('tr', {}, ['Date', 'Type', 'Amount', 'Method', 'Member', 'Ministry'].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.map((t) => h('tr', {},
-        h('td', {}, fmtDate(t.date)), h('td', {}, t.type), h('td', {}, (t.type === 'expense' ? '−' : '') + money(t.amount)),
-        h('td', {}, t.method), h('td', {}, memName[t.memberId] ?? ''), h('td', {}, mName[t.ministryId] ?? 'Church-wide'))),
+        h('td', {}, fmtDate(t.date)), h('td', {}, nice(t.type)), h('td', {}, (t.type === 'expense' ? '−' : '') + money(t.amount)),
+        h('td', {}, nice(t.method)), h('td', {}, memName[t.memberId] ?? ''), h('td', {}, mName[t.ministryId] ?? 'Church-wide'))),
         h('tr', {}, h('td', { colspan: 2 }, h('b', {}, 'Totals')), h('td', {}, h('b', {}, money(inc - exp))),
           h('td', { colspan: 3 }, `Income ${money(inc)} · Expenses ${money(exp)}`))));
     body.replaceChildren(printHead, printTable, h('div', { class: 'noprint' },
@@ -250,8 +251,8 @@ export async function financeView({ repo, user, ministries, members, rerender, g
       h('div', { class: 'card' }, h('b', {}, 'Income, last 6 months'), barChart(chart, { format: (v) => (v >= 1000 ? Math.round(v / 1000) + 'k' : Math.round(v)) })),
       h('div', { class: 'card' }, h('div', { class: 'filters' },
         h('input', { type: 'date', value: state.from, onchange: (e) => { state.from = e.target.value || state.from; drawTx(); }, 'aria-label': 'From' }), h('input', { type: 'date', value: state.to, onchange: (e) => { state.to = e.target.value || state.to; drawTx(); }, 'aria-label': 'To' }),
-        h('select', { onchange: (e) => { state.type = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All types'), opts(allTypes, state.type)),
-        !isLeader && ministries.length > 0 && h('select', { onchange: (e) => { state.ministry = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All ministries'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), state.ministry)),
+        h('select', { onchange: (e) => { state.type = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All types'), opts(niceOpts(allTypes), state.type)),
+        !isLeader && ministries.length > 0 && h('select', { onchange: (e) => { state.ministry = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All ministries'), opts(ministryChoices(ministries), state.ministry)),
         // Redrawing replaces this box too, so the cursor is put back where it was -- otherwise only the first letter typed would stick.
         h('input', { type: 'search', placeholder: 'Search member / note', value: state.qText, oninput: (e) => {
           state.qText = e.target.value; state.q = e.target.value.toLowerCase(); const pos = e.target.selectionStart;
@@ -263,9 +264,9 @@ export async function financeView({ repo, user, ministries, members, rerender, g
         rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'Type', 'Amount', 'Method', 'Member', 'Ministry'].map((t) => h('th', {}, t)))),
           h('tbody', {}, shown.map((t) => { const settled = t.reverses || reversalOf[t.id];
             return h('tr', { class: 'click', onclick: () => txForm(t) },
-              h('td', {}, fmtDate(t.date)), h('td', {}, h('span', { class: `pill ${t.type === 'expense' ? 'bad' : ''}` }, t.type), t.reverses ? h('span', { class: 'pill', title: 'Reversal' }, 'reversal') : reversalOf[t.id] ? h('span', { class: 'pill bad', title: 'A reversal was posted for this entry' }, 'voided') : null),
+              h('td', {}, fmtDate(t.date)), h('td', {}, h('span', { class: `pill ${t.type === 'expense' ? 'bad' : ''}` }, nice(t.type)), t.reverses ? h('span', { class: 'pill', title: 'Reversal' }, 'reversal') : reversalOf[t.id] ? h('span', { class: 'pill bad', title: 'A reversal was posted for this entry' }, 'voided') : null),
               h('td', { class: (t.type === 'expense' ? 'neg' : '') + (settled ? ' voided' : '') }, (t.type === 'expense' ? '−' : '') + money(t.amount)),
-              h('td', {}, t.method, (accName[t.accountId] || fundName[t.fundId]) && h('div', { class: 'hint' }, [accName[t.accountId], fundName[t.fundId]].filter(Boolean).join(' · '))),
+              h('td', {}, nice(t.method), (accName[t.accountId] || fundName[t.fundId]) && h('div', { class: 'hint' }, [accName[t.accountId], fundName[t.fundId]].filter(Boolean).join(' · '))),
               h('td', {}, memName[t.memberId] ?? ''), h('td', {}, mName[t.ministryId] ?? 'Church-wide')); }))) : empty('Nothing recorded for these filters.'),
         rows.length > shown.length && h('p', { class: 'list-more' }, h('span', { class: 'hint' }, `Showing ${shown.length} of ${rows.length}`),
           h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { state.limit += 50; drawTx(); } }, `Show ${Math.min(50, rows.length - shown.length)} more`)))));

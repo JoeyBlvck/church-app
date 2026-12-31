@@ -401,3 +401,12 @@ test('a special week (Revival Week) takes over clock-in on its dates', () => {
   assert.equal(isActiveService(services[1]), false); // never shows up as a weekly service
   assert.equal(isSpecialWeek(services[1]), true);
 });
+
+test('names typed all small or all capitals are tidied, mixed ones kept', async () => {
+  const { tidyNameCase } = await import('../js/importers.js');
+  assert.equal(tidyNameCase('kofi boateng'), 'Kofi Boateng');
+  assert.equal(tidyNameCase('AKOSUA ASANTE-MENSAH'), 'Akosua Asante-Mensah');
+  assert.equal(tidyNameCase('mary-jane ADDO'), 'Mary-Jane Addo');
+  assert.equal(tidyNameCase('Kofi deGraft'), 'Kofi deGraft');
+  assert.equal(tidyNameCase("ama o'neil"), "Ama O'Neil");
+});
