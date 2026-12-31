@@ -201,7 +201,12 @@ export function modal(title, body, { wide = false, xwide = false, onClose } = {}
   let closed = false;
   const close = () => { if (closed) return; closed = true; back.classList.add('closing'); setTimeout(() => back.remove(), 140); document.removeEventListener('keydown', esc); onClose?.(); };
   const esc = (e) => e.key === 'Escape' && close();
-  const back = h('div', { class: 'backdrop', onclick: (e) => e.target === back && close() },
+  // A click on the dark background closes the window -- but only when the press started there too.
+  // Selecting text in a box and letting go of the mouse outside the window also counts as a "click"
+  // on the background, and must not throw away what was being typed.
+  let pressedOnBack = false;
+  const back = h('div', { class: 'backdrop', onpointerdown: (e) => { pressedOnBack = e.target === back; },
+    onclick: (e) => { if (e.target === back && pressedOnBack) close(); pressedOnBack = false; } },
     h('div', { class: `modal ${xwide ? 'xwide' : wide ? 'wide' : ''}`, role: 'dialog', 'aria-label': title },
       h('div', { class: 'modal-head' }, h('b', {}, title), h('button', { class: 'icon-btn', onclick: close, 'aria-label': 'Close' }, icon('close', { size: 18 }))),
       h('div', { class: 'modal-body' }, body)));
