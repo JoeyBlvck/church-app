@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowsToMemberRecords, normalizePhone, isValidEmail, servicesOnDay, isActiveService, matchMemberRow, planMemberImport, extractAttendanceEntries, matchIdentifier, planAttendanceImport,
+import { rowsToMemberRecords, normalizePhone, isValidEmail, servicesOnDay, isActiveService, specialOn, specialDates, isSpecialWeek, matchMemberRow, planMemberImport, extractAttendanceEntries, matchIdentifier, planAttendanceImport,
   looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, dayNameFor, attendanceTargetForDay, parseClockMinutes, serviceStartFor, mergeArrivals,
   parseDateLoose, splitMinistryNames, matchMinistry, prettyMinistryName } from '../js/importers.js';
 
@@ -384,4 +384,20 @@ test('weekly services decide where a day\'s clock-in scans go and when lateness 
   assert.equal(serviceStartFor('2027-01-04', { monday: '17:00' }, services), '17:00'); // the old Settings time still works where no service has one
   assert.deepEqual(servicesOnDay('Tuesday', services).map((x) => x.id), ['s3', 's2']);
   assert.equal(isActiveService(services[3]), false);
+});
+
+test('a special week (Revival Week) takes over clock-in on its dates', () => {
+  const services = [
+    { id: 's2', name: 'Tuesday Bible studies', day: 'Tuesday', start: '18:00' },
+    { id: 'rv', kind: 'special', name: 'Revival Week', from: '2027-01-04', to: '2027-01-08', days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], start: '19:00' },
+    { id: 'cx', kind: 'special', name: 'Cancelled convention', from: '2027-02-01', to: '2027-02-03', active: false },
+  ];
+  assert.deepEqual(attendanceTargetForDay('2027-01-05', [], { services }), { ministryId: undefined, service: 'Revival Week', serviceId: 'rv' }); // a Tuesday inside it
+  assert.equal(serviceStartFor('2027-01-05', {}, services), '19:00');
+  assert.equal(attendanceTargetForDay('2027-01-12', [], { services }).service, 'Tuesday Bible studies'); // the Tuesday after: back to normal
+  assert.equal(specialOn('2027-01-09', services), null); // Saturday is not one of its days
+  assert.equal(specialOn('2027-02-02', services), null); // cancelled
+  assert.deepEqual(specialDates(services[1]), ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08']);
+  assert.equal(isActiveService(services[1]), false); // never shows up as a weekly service
+  assert.equal(isSpecialWeek(services[1]), true);
 });

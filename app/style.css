@@ -568,6 +568,26 @@ td.sel-col input[type=checkbox], th.sel-col input[type=checkbox] { display:block
 .svc-add { display:inline-flex; align-items:center; gap:6px; align-self:center; border:1px dashed var(--line); background:none; border-radius:10px; padding:8px 12px; font:inherit; font-size:13px; color:var(--mute); cursor:pointer; }
 .svc-add:hover { color:var(--primary-text); border-color:var(--primary-text); }
 .svc-suggest { margin-bottom:14px; }
+/* Special weeks (Revival Week…): their own section above the week, and a note on the days they take over. */
+.sp-section { margin-bottom:14px; }
+.sp-section .bar { margin-bottom:10px; }
+.sp-section .bar h4 { margin:0; font-size:15px; }
+.sp-list { display:flex; flex-wrap:wrap; gap:10px; }
+.sp-card { display:flex; flex-direction:column; gap:3px; min-width:240px; max-width:340px; flex:1 1 240px; margin:0; padding:12px 14px; text-align:left; font:inherit; color:var(--ink); cursor:pointer;
+  border:0; border-left:4px solid var(--tone-orange); background:color-mix(in srgb, var(--tone-orange) 7%, var(--panel)); transition:transform .12s, box-shadow .12s; }
+.sp-card:hover, .sp-card:focus-visible { transform:translateY(-1px); box-shadow:var(--shadow); outline:none; }
+.sp-card.on { box-shadow:0 0 0 2px color-mix(in srgb, var(--tone-orange) 60%, transparent); }
+.sp-card.paused { opacity:.6; border-left-color:var(--mute); }
+.sp-card b { font-size:15px; }
+.sp-when { font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--tone-orange); }
+.sp-past { margin-top:10px; } .sp-past summary { font-size:13px; color:var(--mute); margin-bottom:8px; }
+.svc-over { grid-column:2; display:inline-flex; align-items:center; gap:6px; width:fit-content; border:0; border-radius:99px; padding:4px 12px; font:inherit; font-size:12.5px; font-weight:650; cursor:pointer;
+  background:color-mix(in srgb, var(--tone-orange) 14%, var(--panel)); color:var(--tone-orange); }
+.svc-day .svc-over + .svc-day-list { grid-column:2; opacity:.55; }
+.special-hero { background:linear-gradient(120deg, var(--tone-orange), color-mix(in srgb, var(--tone-orange) 62%, #2a1205)); }
+.day-checks { display:flex; flex-wrap:wrap; gap:2px 4px; }
+tr.today-row td { background:color-mix(in srgb, var(--primary) 7%, transparent); }
+@media (max-width:760px) { .svc-over, .svc-day .svc-over + .svc-day-list { grid-column:1; } }
 @media (max-width:760px) { .svc-day { grid-template-columns:1fr; gap:6px; } .svc-card { max-width:none; } }
 /* A ministry's own page (ministryPage in views/ministries.js): banner on top, then the work on the
    left and its member list on the right. */

@@ -424,15 +424,38 @@ export function dayNameFor(dateStr) {
 // a church-wide service files that day's clock-in scans under it (whole church, not a ministry),
 // and its start time decides who is late. A day with more than one uses the earliest.
 const validTime = (t) => typeof t === 'string' && /^\d{1,2}:\d{2}$/.test(t.trim());
-export const isActiveService = (s) => !!s && s.active !== false && DAY_NAMES.includes(s.day) && !!String(s.name ?? '').trim();
+export const isActiveService = (s) => !!s && s.kind !== 'special' && s.active !== false && DAY_NAMES.includes(s.day) && !!String(s.name ?? '').trim();
 export function servicesOnDay(dayOrDate, services = []) {
   const day = DAY_NAMES.includes(dayOrDate) ? dayOrDate : dayNameFor(dayOrDate);
   return (services ?? []).filter((s) => isActiveService(s) && s.day === day)
     .sort((a, b) => (validTime(a.start) ? a.start.padStart(5, '0') : '99:99').localeCompare(validTime(b.start) ? b.start.padStart(5, '0') : '99:99') || a.name.localeCompare(b.name));
 }
 
+// Special weeks (a Revival Week, a convention): { kind: 'special', name, from, to, days?, start, ... } in the
+// same collection. While one is on, it takes over: that day's clock-in scans go to it, and its start time
+// decides lateness, instead of the usual weekly service or ministry meeting. `days` (optional) limits it to
+// some weekdays of the range, e.g. evenings Monday to Friday only.
+export const isSpecialWeek = (s) => !!s && s.kind === 'special' && s.active !== false && /^\d{4}-\d{2}-\d{2}$/.test(s.from ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(s.to ?? '') && !!String(s.name ?? '').trim();
+export function specialOn(dateStr, services = []) {
+  const day = dayNameFor(dateStr);
+  return (services ?? []).filter((s) => isSpecialWeek(s) && dateStr >= s.from && dateStr <= s.to && (!s.days?.length || s.days.includes(day)))
+    .sort((a, b) => (validTime(a.start) ? a.start.padStart(5, '0') : '99:99').localeCompare(validTime(b.start) ? b.start.padStart(5, '0') : '99:99'))[0] ?? null;
+}
+// Every date a special week holds a session on, in order ("YYYY-MM-DD").
+export function specialDates(s) {
+  if (!isSpecialWeek(s) && !(s?.from && s?.to)) return [];
+  const out = [];
+  for (let d = new Date(`${s.from}T00:00:00Z`), end = new Date(`${s.to}T00:00:00Z`); d <= end && out.length < 62; d.setUTCDate(d.getUTCDate() + 1)) {
+    const iso = d.toISOString().slice(0, 10);
+    if (!s.days?.length || s.days.includes(DAY_NAMES[d.getUTCDay()])) out.push(iso);
+  }
+  return out;
+}
+
 export function attendanceTargetForDay(dateStr, ministries, { sundayService = 'Sunday service', services = [] } = {}) {
   const day = dayNameFor(dateStr);
+  const special = specialOn(dateStr, services);
+  if (special) return { ministryId: undefined, service: special.name, serviceId: special.id };
   const [svc] = servicesOnDay(dateStr, services);
   if (svc) return { ministryId: undefined, service: svc.name, serviceId: svc.id };
   if (day === 'Sunday') return { ministryId: undefined, service: sundayService };
@@ -467,6 +490,8 @@ export function parseClockMinutes(value) {
 // The start time ("HH:MM") for the weekday of dateStr, or null: the day's first weekly service with a
 // start time (Services tab), else the older one-time-per-weekday setting (Settings -> Service times).
 export function serviceStartFor(dateStr, serviceTimes, services = []) {
+  const special = specialOn(dateStr, services);
+  if (special) return validTime(special.start) ? special.start.trim() : null; // a special week's own time (none = nobody late)
   const svc = servicesOnDay(dateStr, services).find((s) => validTime(s.start));
   if (svc) return svc.start.trim();
   const v = serviceTimes?.[dayNameFor(dateStr).toLowerCase()];

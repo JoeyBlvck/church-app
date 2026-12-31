@@ -2,7 +2,7 @@ import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toas
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
 import { isXlsx, readXlsx } from '../xlsx.js';
-import { extractAttendanceEntries, planAttendanceImport, looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, attendanceTargetForDay, dayNameFor, DAY_NAMES, mergeArrivals, serviceStartFor, servicesOnDay, isActiveService } from '../importers.js';
+import { extractAttendanceEntries, planAttendanceImport, looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, attendanceTargetForDay, dayNameFor, DAY_NAMES, mergeArrivals, serviceStartFor, servicesOnDay, isActiveService, specialOn, isSpecialWeek } from '../importers.js';
 
 // Exported so ministries.js's own inline attendance panel (take/edit/delete a ministry's own
 // attendance without leaving the ministry) can offer the same service datalist.
@@ -27,7 +27,8 @@ let dayGroup = 'all';
 
 export async function attendanceView({ repo, user, ministries, members, rerender, initialMinistryId = '' }) {
   const [recsRaw, churchName, settingsList, servicesRaw] = await Promise.all([repo.list('attendance'), repo.churchName(), repo.list('settings'), repo.list('services').catch(() => [])]);
-  const weekly = servicesRaw.filter(isActiveService); // Services tab: names for the form, and what each day's clock-in scans go to
+  const weekly = servicesRaw.filter(isActiveService); // Services tab: names for the form
+  // (clock-in imports get the whole list, special weeks included -- see attendanceTargetForDay)
   const recs = recsRaw.sort((a, b) => b.date.localeCompare(a.date));
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const isLeader = user.role === 'leader';
@@ -45,14 +46,14 @@ export async function attendanceView({ repo, user, ministries, members, rerender
     const recount = () => { const c = checklist.counts(); counter.textContent = `${c.present} present · ${c.late} late · ${c.excused} excused`; };
     checklist.onChange(recount);
     // A new register starts on the weekly service held today (Services tab), else the first usual name.
-    const svc = h('input', { name: 'service', required: true, value: rec.service ?? servicesOnDay(today(), weekly)[0]?.name ?? SERVICES[0], list: 'svc-list' });
+    const svc = h('input', { name: 'service', required: true, value: rec.service ?? specialOn(today(), servicesRaw)?.name ?? servicesOnDay(today(), weekly)[0]?.name ?? SERVICES[0], list: 'svc-list' });
     const f = h('form', { onsubmit: async (e) => {
       e.preventDefault();
       const { presentIds, lateIds, excusedIds } = checklist.result();
       await repo.save('attendance', { ...rec, date: val(f, 'date'), service: val(f, 'service'), ministryId: val(f, 'ministryId') || undefined, presentIds, lateIds, excusedIds, extra: Number(val(f, 'extra')) || 0 });
       dlg.close(); toast('Attendance saved'); rerender();
     } },
-      h('datalist', { id: 'svc-list' }, [...new Set([...weekly.map((s) => s.name), ...SERVICES])].map((s) => h('option', { value: s }))),
+      h('datalist', { id: 'svc-list' }, [...new Set([...servicesRaw.filter(isSpecialWeek).map((s) => s.name), ...weekly.map((s) => s.name), ...SERVICES])].map((s) => h('option', { value: s }))),
       h('div', { class: 'row' }, field('Date', h('input', { name: 'date', type: 'date', value: rec.date ?? today(), required: true })), field('Service / meeting', svc),
         field('For', ministrySel), field('Extra headcount', h('input', { name: 'extra', type: 'number', min: 0, value: rec.extra ?? 0 }), 'Visitors or children not on the register')),
       h('div', { class: 'filters' }, h('input', { type: 'search', placeholder: 'Find a member…', oninput: (e) => checklist.filter(e.target.value) }),
@@ -108,7 +109,7 @@ export async function attendanceView({ repo, user, ministries, members, rerender
       // ministry meets that day (its own meetDays schedule) — a day with no ministry meeting
       // scheduled at all has nothing to attribute these check-ins to, so it's skipped rather
       // than filed under some generic "Clock-in device" bucket (see importers.js).
-      const target = attendanceTargetForDay(date, ministries, { services: weekly });
+      const target = attendanceTargetForDay(date, ministries, { services: servicesRaw });
       if (!target) { skipped++; continue; }
       imported++;
       const arrivals = keys.map((k) => ({ id: idFor.get(k) ?? k, minutes: first?.[k] ?? null }));
@@ -117,7 +118,7 @@ export async function attendanceView({ repo, user, ministries, members, rerender
       // Service times): a first scan after the day's start time plus the grace period is Late. With no
       // start time set for that weekday everyone is simply Present, as before. Anyone already recorded
       // keeps their status; device presence replaces a manual "excused".
-      const lists = mergeArrivals(existing, arrivals, { start: serviceStartFor(date, cs.serviceTimes, weekly), graceMinutes: cs.lateGraceMinutes ?? 30 });
+      const lists = mergeArrivals(existing, arrivals, { start: serviceStartFor(date, cs.serviceTimes, servicesRaw), graceMinutes: cs.lateGraceMinutes ?? 30 });
       lateCount += lists.lateIds.length - (existing?.lateIds?.length ?? 0);
       await repo.save('attendance', { ...existing, date, service: target.service, ministryId: target.ministryId, ...(target.serviceId && { serviceId: target.serviceId }), ...lists, extra: existing?.extra ?? 0 });
     }

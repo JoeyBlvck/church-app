@@ -5,7 +5,7 @@
 // service, and its start time plus the grace period decides who is late.
 import { h, field, val, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
 import { icon } from '../icons.js';
-import { DAY_NAMES, dayNameFor, isActiveService } from '../importers.js';
+import { DAY_NAMES, dayNameFor, isActiveService, isSpecialWeek, specialOn, specialDates } from '../importers.js';
 
 // The service open as its own page (null = the week's list). Home's "Today" strip opens one.
 let openServiceId = null;
@@ -46,12 +46,24 @@ export async function servicesView({ repo, user, members, rerender }) {
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const canManage = ['owner', 'admin', 'secretary'].includes(user.role);
   if (['owner', 'admin'].includes(user.role) && await carryOverServiceTimes(repo, cs, servicesRaw)) { rerender(); return h('div'); }
-  const services = servicesRaw.slice().sort((a, b) => DAY_NAMES.indexOf(a.day) - DAY_NAMES.indexOf(b.day) || (a.start ?? '99').localeCompare(b.start ?? '99') || (a.name ?? '').localeCompare(b.name ?? ''));
+  const specials = servicesRaw.filter((s) => s.kind === 'special').sort((a, b) => (b.from ?? '').localeCompare(a.from ?? ''));
+  const services = servicesRaw.filter((s) => s.kind !== 'special').sort((a, b) => DAY_NAMES.indexOf(a.day) - DAY_NAMES.indexOf(b.day) || (a.start ?? '99').localeCompare(b.start ?? '99') || (a.name ?? '').localeCompare(b.name ?? ''));
   const grace = cs.lateGraceMinutes ?? 30;
   const todayName = dayNameFor(today());
   const roster = members.filter((m) => m.status !== 'inactive' && m.status !== 'deceased').sort(byName);
   // Registers saved from here (or by the clock-in device) carry the service's id; older ones are matched by name, on its own weekday.
-  const recordsOf = (s) => att.filter((r) => !r.ministryId && (r.serviceId === s.id || (!r.serviceId && r.service === s.name && dayNameFor(r.date) === s.day))).sort((a, b) => b.date.localeCompare(a.date));
+  const recordsOf = (s) => att.filter((r) => !r.ministryId && (r.serviceId === s.id || (s.kind !== 'special' && !r.serviceId && r.service === s.name && dayNameFor(r.date) === s.day))).sort((a, b) => b.date.localeCompare(a.date));
+  const todayIso = today();
+  const fmtShort = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const dateRange = (sp) => `${fmtShort(sp.from)} – ${fmtShort(sp.to)} ${sp.to.slice(0, 4)}`;
+  const daysLabel = (sp) => (sp.days?.length && sp.days.length < 7 ? DAY_NAMES.filter((d) => sp.days.includes(d)).map((d) => d.slice(0, 3)).join(', ') : 'Every day');
+  const whenLabel = (sp) => {
+    if (sp.active === false) return 'Cancelled';
+    if (todayIso >= sp.from && todayIso <= sp.to) return 'On now';
+    if (todayIso < sp.from) { const n = Math.round((new Date(`${sp.from}T00:00:00`) - new Date(`${todayIso}T00:00:00`)) / 86_400_000); return n === 1 ? 'Starts tomorrow' : `Starts in ${n} days`; }
+    return 'Finished';
+  };
+  const onNow = specials.find((sp) => isSpecialWeek(sp) && todayIso >= sp.from && todayIso <= sp.to);
   const lateBy = (s) => { // "6:30 PM": a first scan after this is Late
     if (!s.start) return null;
     const [hh, mm] = s.start.split(':').map(Number), t = hh * 60 + mm + grace;
@@ -93,9 +105,14 @@ export async function servicesView({ repo, user, members, rerender }) {
     const counter = h('span', { class: 'hint' });
     const recount = () => { const c = checklist.counts(); counter.textContent = `${c.present} present · ${c.late} late · ${c.excused} excused`; };
     checklist.onChange(recount);
-    const dateIn = h('input', { name: 'date', type: 'date', value: rec.date ?? lastOccurrence(s.day), required: true });
+    const isSp = s.kind === 'special';
+    const dateIn = h('input', { name: 'date', type: 'date', value: rec.date ?? (isSp ? (todayIso >= s.from && todayIso <= s.to ? todayIso : s.from) : lastOccurrence(s.day)), required: true });
     const dayWarn = h('div', { class: 'hint warn-text' });
-    const checkDay = () => { dayWarn.textContent = dateIn.value && dayNameFor(dateIn.value) !== s.day ? `That date is a ${dayNameFor(dateIn.value)} — ${s.name} is held on ${s.day}s.` : ''; };
+    const checkDay = () => {
+      const d = dateIn.value;
+      dayWarn.textContent = !d ? '' : isSp ? (specialDates(s).includes(d) ? '' : `${s.name} has no session on that date.`)
+        : dayNameFor(d) !== s.day ? `That date is a ${dayNameFor(d)} — ${s.name} is held on ${s.day}s.` : '';
+    };
     dateIn.addEventListener('change', checkDay); checkDay();
     const f = h('form', { onsubmit: async (e) => {
       e.preventDefault();
@@ -114,6 +131,89 @@ export async function servicesView({ repo, user, members, rerender }) {
       roster.length ? checklist.el : empty('Add members first to tick them present — or just enter a headcount.'),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, rec.id ? 'Save changes' : 'Save attendance')));
     const dlg = modal(`${s.name} — ${rec.id ? 'edit attendance' : 'take attendance'}`, f, { wide: true }); recount();
+  };
+
+  // ---- special weeks: add / edit ----
+  const specialForm = (sp = { kind: 'special' }) => {
+    const dayBoxes = DAY_NAMES.map((d) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'days', value: d, checked: !sp.days?.length || sp.days.includes(d) }), ' ', d.slice(0, 3)));
+    const f = h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      const from = val(f, 'from'), to = val(f, 'to');
+      if (to < from) return toast('The last day must be on or after the first day.', 'err');
+      if ((new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86_400_000 > 60) return toast('A special week can run for at most two months.', 'err');
+      const days = [...f.querySelectorAll('input[name=days]:checked')].map((x) => x.value);
+      if (!days.length) return toast('Tick at least one day.', 'err');
+      const rec = { ...sp, kind: 'special', name: val(f, 'name'), from, to, days: days.length === 7 ? undefined : days,
+        start: val(f, 'start') || undefined, end: val(f, 'end') || undefined, place: val(f, 'place') || undefined, leader: val(f, 'leader') || undefined,
+        description: val(f, 'description') || undefined, active: f.elements.active.checked };
+      if (rec.start && rec.end && rec.end <= rec.start) return toast('The end time must be after the start time.', 'err');
+      try { const id = await repo.save('services', rec); dlg.close(); toast(sp.id ? 'Special week updated' : `${rec.name} added`); openServiceId = id; window.scrollTo(0, 0); rerender(); }
+      catch (ex) { toast(ex.message, 'err'); }
+    } },
+      h('p', { class: 'hint' }, 'A revival, convention or crusade that runs on set dates. While it is on, it takes the place of the usual services: clock-in scans on those days count for it, and its start time decides who is late.'),
+      h('div', { class: 'row' },
+        field('Name *', h('input', { name: 'name', required: true, value: sp.name ?? '', placeholder: 'e.g. Revival Week 2027', autocomplete: 'off' })),
+        field('First day *', h('input', { name: 'from', type: 'date', required: true, value: sp.from ?? todayIso })),
+        field('Last day *', h('input', { name: 'to', type: 'date', required: true, value: sp.to ?? '' })),
+        field('Starts', h('input', { name: 'start', type: 'time', value: sp.start ?? '' }), `Clock-in: arriving more than ${grace} minutes after this is late.`),
+        field('Ends', h('input', { name: 'end', type: 'time', value: sp.end ?? '' })),
+        field('Place', h('input', { name: 'place', value: sp.place ?? '', placeholder: 'e.g. Church auditorium' })),
+        field('Speaker / led by', h('input', { name: 'leader', value: sp.leader ?? '', placeholder: 'e.g. Rev. Dr. Asante' }))),
+      field('Held on', h('div', { class: 'day-checks' }, dayBoxes), 'Untick days with no session (e.g. a revival on weekday evenings only).'),
+      field('About it', h('textarea', { name: 'description', rows: 2, placeholder: 'Theme, guest speakers…' }, sp.description ?? '')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'active', checked: sp.active !== false }), ' Going ahead (untick if it is cancelled: the usual services then carry on)'),
+      h('p', { class: 'actions' },
+        sp.id && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+          if (!(await confirmDialog(`Delete "${sp.name}"? Attendance already taken for it is kept.`, 'Delete'))) return;
+          await repo.remove('services', sp.id); dlg.close(); openServiceId = null; toast(`${sp.name} deleted`); rerender();
+        } }, icon('trash', { size: 14 }), 'Delete'),
+        h('button', { class: 'btn' }, sp.id ? 'Save changes' : 'Add special week')));
+    const dlg = modal(sp.id ? `Edit ${sp.name}` : 'Add a special week', f, { wide: true });
+    f.elements.name.focus();
+  };
+
+  // ---- a special week's own page: one row per session day ----
+  const specialPage = (sp) => {
+    const recs = recordsOf(sp);
+    const byDate = new Map(recs.map((r) => [r.date, r]));
+    const dates = specialDates(sp);
+    const held = dates.filter((d) => byDate.has(d));
+    const total = held.reduce((n, d) => n + attendanceCount(byDate.get(d)), 0);
+    const best = held.reduce((b, d) => (!b || attendanceCount(byDate.get(d)) > attendanceCount(byDate.get(b)) ? d : b), null);
+    const late = lateBy(sp);
+    const hero = h('div', { class: 'profile-hero ministry-page-hero special-hero' },
+      h('div', { class: 'profile-photo ministry-hero-logo' }, icon('trophy', { size: 34 })),
+      h('div', { class: 'profile-who' },
+        h('h2', {}, sp.name),
+        h('div', { class: 'profile-sub' }, [dateRange(sp), daysLabel(sp), timeRange(sp), sp.place, sp.leader && `Speaker: ${sp.leader}`].filter(Boolean).join(' · ')),
+        h('div', { class: 'profile-tags' }, h('span', { class: 'profile-tag' }, whenLabel(sp)))),
+      h('div', { class: 'profile-stats' }, [
+        [`${held.length} of ${dates.length}`, 'Sessions held'],
+        [String(total), 'Total attendance'],
+        [held.length ? String(Math.round(total / held.length)) : '—', 'Average per session'],
+        [best ? `${attendanceCount(byDate.get(best))}` : '—', best ? `Best: ${fmtShort(best)}` : 'Best session'],
+      ].map(([v, l]) => h('div', { class: 'profile-stat' }, h('b', {}, v), h('span', {}, l)))),
+      canManage && h('div', { class: 'profile-actions' }, h('button', { class: 'btn hero-btn', onclick: () => specialForm(sp) }, icon('edit', { size: 14 }), 'Edit')));
+    const sessions = h('table', {}, h('thead', {}, h('tr', {}, ['Day', 'Present', 'Late', 'Total', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, dates.map((d) => {
+        const r = byDate.get(d), future = d > todayIso;
+        return h('tr', { class: d === todayIso ? 'today-row' : '' },
+          h('td', {}, h('b', {}, fmtShort(d)), d === todayIso && h('span', { class: 'pill' }, 'Today')),
+          h('td', {}, r ? r.presentIds?.length ?? 0 : '—'), h('td', {}, r ? r.lateIds?.length ?? 0 : '—'), h('td', {}, r ? h('b', {}, attendanceCount(r)) : '—'),
+          h('td', { class: 'num' }, future ? h('span', { class: 'hint' }, 'Coming') : h('button', { type: 'button', class: 'btn ghost sm', onclick: () => takeForm(sp, r ?? { date: d }) }, r ? 'Open' : 'Take attendance')));
+      })));
+    return h('div', { class: 'ministry-page' },
+      h('div', { class: 'bar' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { openServiceId = null; rerender(); } }, icon('chevronLeft', { size: 15 }), 'All services')),
+      hero,
+      sp.description && h('p', { class: 'ministry-desc' }, sp.description),
+      h('div', { class: 'ministry-page-grid' },
+        h('div', { class: 'ministry-main' }, h('div', { class: 'card' }, h('h4', {}, 'Sessions'), sessions)),
+        h('div', { class: 'card ministry-roster' }, h('h4', {}, 'Clock-in device'),
+          sp.active === false ? h('p', { class: 'hint' }, 'Cancelled: the usual services carry on as normal.')
+            : h('div', {},
+              h('p', {}, `From ${fmtShort(sp.from)} to ${fmtShort(sp.to)}, scans ${sp.days?.length ? `on ${daysLabel(sp)}` : 'every day'} count for ${sp.name} instead of the usual services and meetings.`),
+              late ? h('p', {}, 'First scan after ', h('b', {}, late), ` (start ${fmtTime(sp.start)} + ${grace} min grace) is `, h('b', {}, 'late'), '.')
+                : h('p', { class: 'hint' }, 'No start time set, so nobody is marked late. Press Edit to add one.')))));
   };
 
   // ---- one service's own page ----
@@ -164,9 +264,26 @@ export async function servicesView({ repo, user, members, rerender }) {
               services.filter((x) => isActiveService(x) && x.day === s.day).length > 1 && h('p', { class: 'hint' }, `There is more than one service on ${s.day}s; the device counts scans for the earliest one.`)))));
   };
 
-  const current = openServiceId && services.find((s) => s.id === openServiceId);
-  if (current) return servicePage(current);
+  const current = openServiceId && servicesRaw.find((s) => s.id === openServiceId);
+  if (current) return current.kind === 'special' ? specialPage(current) : servicePage(current);
   openServiceId = null;
+
+  // ---- special weeks list: on now and coming first; finished ones folded away ----
+  function specialsSection() {
+    const coming = specials.filter((sp) => sp.to >= todayIso).sort((a, b) => a.from.localeCompare(b.from));
+    const past = specials.filter((sp) => sp.to < todayIso);
+    const spCard = (sp) => h('button', { type: 'button', class: `card sp-card ${whenLabel(sp) === 'On now' ? 'on' : ''} ${sp.active === false ? 'paused' : ''}`, onclick: () => { openServiceId = sp.id; window.scrollTo(0, 0); rerender(); } },
+      h('span', { class: 'sp-when' }, whenLabel(sp)),
+      h('b', {}, sp.name),
+      h('span', { class: 'svc-time' }, dateRange(sp)),
+      h('span', { class: 'hint' }, [daysLabel(sp), timeRange(sp), sp.place].filter(Boolean).join(' · ')));
+    if (!specials.length && !canManage) return null;
+    return h('div', { class: 'card sp-section' },
+      h('div', { class: 'bar' }, h('h4', {}, 'Special weeks'), h('span', { class: 'hint' }, 'Revivals, conventions, crusades'),
+        canManage && h('button', { type: 'button', class: 'btn ghost sm', onclick: () => specialForm() }, icon('plus', { size: 13 }), 'Add special week')),
+      coming.length ? h('div', { class: 'sp-list' }, coming.map(spCard)) : h('p', { class: 'hint' }, 'None coming up. Add one and, on its dates, it takes the place of the usual services.'),
+      past.length > 0 && h('details', { class: 'sp-past' }, h('summary', {}, `Past special weeks (${past.length})`), h('div', { class: 'sp-list' }, past.map(spCard))));
+  }
 
   // ---- the week ----
   const card = (s) => {
@@ -179,14 +296,20 @@ export async function servicesView({ repo, user, members, rerender }) {
   };
   const week = h('div', { class: 'svc-week' }, DAY_NAMES.map((day) => {
     const list = services.filter((s) => s.day === day);
-    return h('div', { class: `svc-day ${day === todayName ? 'today' : ''} ${list.length ? '' : 'empty'}` },
+    // This week's date for that day, to show when a special week takes it over.
+    const d = new Date(`${todayIso}T00:00:00`); d.setDate(d.getDate() + (DAY_NAMES.indexOf(day) - DAY_NAMES.indexOf(todayName)));
+    const over = specialOn(isoOf(d), servicesRaw);
+    return h('div', { class: `svc-day ${day === todayName ? 'today' : ''} ${list.length || over ? '' : 'empty'}` },
       h('div', { class: 'svc-day-name' }, h('b', {}, day), day === todayName && h('span', { class: 'pill' }, 'Today')),
+      over && h('button', { type: 'button', class: 'svc-over', onclick: () => { openServiceId = over.id; window.scrollTo(0, 0); rerender(); } },
+        icon('trophy', { size: 13 }), `This week: ${over.name}${over.start ? ` · ${fmtTime(over.start)}` : ''} takes over`),
       h('div', { class: 'svc-day-list' }, list.map(card),
         canManage && h('button', { type: 'button', class: 'svc-add', title: `Add a ${day} service`, onclick: () => editForm({ day }) }, icon('plus', { size: 14 }), list.length ? '' : `Add a ${day} service`)));
   }));
   return h('div', {},
     h('div', { class: 'bar' }, h('h2', {}, 'Weekly services'), canManage && h('button', { class: 'btn', onclick: () => editForm() }, icon('plus', { size: 15 }), 'Add service')),
     h('p', { class: 'hint page-intro' }, 'What the church holds every week. Each service\'s start time decides who is late on the clock-in device, and scans on that day are counted for it.'),
+    specialsSection(),
     !services.length && canManage && h('div', { class: 'card svc-suggest' }, h('b', {}, 'Start with the usual ones'),
       h('p', { class: 'hint' }, 'Add any of these with one click, then open it to change the time or name.'),
       h('div', { class: 'actions' }, SUGGESTED.map(([name, day, start]) => h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => {
