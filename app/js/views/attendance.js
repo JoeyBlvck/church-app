@@ -1,6 +1,7 @@
 import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, barChart, attendanceCount, attendanceChecklist, bulkBar, sum, download, toCsv, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
+import { isXlsx, readXlsx } from '../xlsx.js';
 import { extractAttendanceEntries, planAttendanceImport, looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, attendanceTargetForDay, dayNameFor, DAY_NAMES, mergeArrivals, serviceStartFor } from '../importers.js';
 
 // Exported so ministries.js's own inline attendance panel (take/edit/delete a ministry's own
@@ -127,9 +128,11 @@ export async function attendanceView({ repo, user, ministries, members, rerender
     rerender();
   };
 
-  const importFile = h('input', { type: 'file', accept: '.csv,text/csv', style: 'display:none', onchange: async (e) => {
+  const importFile = h('input', { type: 'file', accept: '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', style: 'display:none', onchange: async (e) => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
-    const rows = parseCSV(await file.text());
+    let rows;
+    try { rows = isXlsx(file) ? await readXlsx(await file.arrayBuffer()) : parseCSV(await file.text()); }
+    catch (ex) { toast(`Could not read “${file.name}”: ${ex.message} Save it from Excel as .xlsx or CSV and try again.`, 'err'); return; }
     if (looksLikeHikvisionLog(rows)) return importHikvisionLog(rows);
     const entries = extractAttendanceEntries(rows);
     const { presentIds, unmatched } = planAttendanceImport(entries, members);

@@ -1,6 +1,7 @@
 import { h, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthday, modal, menu, confirmDialog, toast, download, toCsv, empty, attendanceCount, avatar, photoPicker, bulkBar, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
+import { isXlsx, readXlsx } from '../xlsx.js';
 import { rowsToMemberRecords, planMemberImport, splitMinistryNames, matchMinistry, prettyMinistryName } from '../importers.js';
 import { TYPES as TX_TYPES, METHODS } from './finance.js';
 
@@ -432,7 +433,10 @@ export async function membersView(ctx) {
   // Household names are resolved to an id here (creating one if it's new) since that needs the
   // repo — the pure planMemberImport() only decides create/update/skip and which fields to set.
   const importMembers = async (file) => {
-    const rows = rowsToMemberRecords(parseCSV(await file.text()));
+    let sheet;
+    try { sheet = isXlsx(file) ? await readXlsx(await file.arrayBuffer()) : parseCSV(await file.text()); }
+    catch (ex) { toast(`Could not read “${file.name}”: ${ex.message} Save it from Excel as .xlsx or CSV and try again.`, 'err'); return; }
+    const rows = rowsToMemberRecords(sheet);
     const actions = planMemberImport(rows, members);
     const hhByName = new Map(households.map((hh) => [hh.name.toLowerCase(), hh.id]));
     // A sheet's Department column names ministries as plain text. Each is matched to an existing
@@ -493,7 +497,7 @@ export async function membersView(ctx) {
         h('p', { class: 'actions' }, h('button', { class: 'btn', onclick: () => dlg.close() }, 'Done'))));
     }
   };
-  const fileInput = h('input', { type: 'file', accept: '.csv,text/csv', style: 'display:none',
+  const fileInput = h('input', { type: 'file', accept: '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', style: 'display:none',
     onchange: async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await importMembers(f); } });
 
   // Screen-hidden, print-only masthead + table for "Export PDF" (see .pdf-header/.print-table

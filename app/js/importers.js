@@ -12,6 +12,7 @@ const normalizeHeader = (h) => String(h ?? '').trim().toLowerCase();
 const MEMBER_HEADERS = {
   name: 'name', 'full name': 'name',
   'device id': 'deviceUserId', deviceid: 'deviceUserId', 'clock-in device id': 'deviceUserId',
+  'clock in id': 'deviceUserId', 'clock-in id': 'deviceUserId', 'clockin id': 'deviceUserId', 'clock in device id': 'deviceUserId', 'employee id': 'deviceUserId',
   phone: 'phone', email: 'email', gender: 'gender', status: 'status', birthday: 'birthday', household: 'household',
   // The layout a Google Form "contact information" sheet comes out in (its question titles,
   // typos and all -- "MARIATAL STATUS" is how this church's own form spells it), plus the plain
@@ -68,6 +69,7 @@ function inferDateOrder(values) {
 // Ghana mobile numbers are 10 digits with a leading 0. Spreadsheets damage them in a few
 // recognisable ways, so: a 9-digit number lost its leading 0 (put it back); two numbers typed
 // into one cell run together as 20 digits (keep the first as the phone, the second goes to notes);
+// two numbers that an Excel workbook (.xlsx) stored as one big number (keep the first, report the second);
 // and one an Excel-style column turned into scientific notation ("2.4E+18") is gone for good --
 // report it rather than store garbage. Anything else is kept exactly as typed.
 function cleanPhone(raw) {
@@ -77,6 +79,11 @@ function cleanPhone(raw) {
   const digits = typed.replace(/\D/g, '');
   if (digits.length === 9 && !digits.startsWith('0')) return { phone: `0${digits}` };
   if (/^0\d{9}0\d{9}$/.test(digits)) return { phone: digits.slice(0, 10), other: digits.slice(10) };
+  // Two numbers in one Excel cell that Excel stored as one big number: the first lost its leading 0
+  // (19 digits instead of 20) and Excel only keeps about 17 digits, so the end of the second number
+  // is gone. The first is still exact; the second is reported with what is left of it.
+  if (/^[1-9]\d{8}0\d{9}$/.test(digits)) return { phone: `0${digits.slice(0, 9)}`,
+    issue: `a second phone number in the same cell lost its last digits in the spreadsheet (it starts ${digits.slice(9, 17)}) -- ask them for it` };
   if (digits.length > 13) return { issue: `phone "${raw}" doesn't look like a phone number` };
   return { phone: typed };
 }
@@ -105,7 +112,7 @@ function tidyMemberRow(row, order) {
   if (row.phone) {
     const p = cleanPhone(row.phone);
     if (p.phone) out.phone = p.phone;
-    if (p.issue) issues.push({ field: 'phone', message: p.issue });
+    if (p.issue) issues.push({ field: p.phone ? 'otherPhone' : 'phone', message: p.issue }); // a lost SECOND number is still worth reporting when the first was kept
     if (p.other) notes.push(`Other number: ${p.other}`);
   }
   if (row.email && !isBlankish(row.email)) {
@@ -276,6 +283,8 @@ const isHikNull = (v) => !v || v.toUpperCase() === 'NULL';
 // "1/2/2025" (the device's own M/D/YYYY, no leading zeros) -> "2025-01-02", matching every
 // other date field in the app (fmtDate, <input type=date>, sorting, repo.save('attendance')).
 function normalizeHikDate(d) {
+  const iso = String(d ?? '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/); // the same log opened and saved in Excel (.xlsx)
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
   const m = String(d ?? '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (!m) return null;
   const [, mo, day, yr] = m;
