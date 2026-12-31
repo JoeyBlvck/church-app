@@ -263,6 +263,19 @@ function buildNotifications({ user, members, attendance, programmes, pledges, tx
     const todayMD = today().slice(5); // 'MM-DD', for a birthday match regardless of year
     const birthdays = members.filter((m) => m.birthday && m.birthday.slice(5) === todayMD);
     if (birthdays.length) raw.push({ key: `birthday:${todayMD}`, ic: 'cake', text: `Birthday today: ${birthdays.map((m) => m.name).join(', ')}`, tab: 'members', members: { ids: birthdays.map((m) => m.id), label: 'Birthdays today', kind: 'birthday' } });
+    // Birthdays coming in the next 7 days, a week ahead (today's stay as their own item above).
+    const t0 = new Date(`${today()}T00:00:00`);
+    const soon = members.filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.birthday ?? '')).map((m) => {
+      let next = new Date(t0.getFullYear(), Number(m.birthday.slice(5, 7)) - 1, Number(m.birthday.slice(8, 10)));
+      if (next < t0) next = new Date(t0.getFullYear() + 1, next.getMonth(), next.getDate());
+      return { m, next, days: Math.round((next - t0) / 86_400_000) };
+    }).filter((x) => x.days >= 1 && x.days <= 7).sort((a, b) => a.days - b.days);
+    if (soon.length) {
+      const when = (x) => (x.days === 1 ? 'tomorrow' : `${x.next.toLocaleDateString(undefined, { weekday: 'short' })} ${x.next.getDate()} ${x.next.toLocaleDateString(undefined, { month: 'short' })}`);
+      raw.push({ key: `birthday-soon:${soon.map((x) => `${x.m.id}@${x.next.getMonth()}-${x.next.getDate()}`).join(',')}`, ic: 'cake',
+        text: `Birthday${soon.length === 1 ? '' : 's'} this week: ${soon.slice(0, 3).map((x) => `${x.m.name} (${when(x)})`).join(', ')}${soon.length > 3 ? ` and ${soon.length - 3} more` : ''}`,
+        tab: 'members', members: { ids: soon.map((x) => x.m.id), label: 'Birthdays this week', kind: 'birthday-soon' } });
+    }
     const visitors = members.filter((m) => m.status === 'visitor');
     if (visitors.length) raw.push({ key: `visitors:${visitors.map((m) => m.id).sort().join(',')}`, ic: 'members', text: `${visitors.length} visitor${visitors.length === 1 ? '' : 's'} to follow up`, tab: 'members', members: { status: 'visitor' } });
     // Same "missed the last 3 services" rule as the dashboard's own list (dashboard.js) — only

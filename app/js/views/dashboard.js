@@ -7,6 +7,10 @@ import { openServicePage } from './services.js';
 import { DAY_NAMES, parseClockMinutes, serviceStartFor, servicesOnDay, isActiveService, specialOn } from '../importers.js';
 import { isLocalEdition } from '../config.js';
 
+// Home's giving chart: which month it shows (0 = this month, -1 = last month…) and whether it shows the
+// days of that month or the last six months. Kept while the app redraws.
+let giveOffset = 0, giveView = 'days';
+
 export async function dashboardView({ repo, user, ministries, members, go, quick, tabs = [] }) {
   const role = user.role;
   const wantsFinance = ['owner', 'admin', 'treasurer'].includes(role);
@@ -220,6 +224,25 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
       h('div', { class: 'faithful-score' }, h('b', {}, `${n}/${sundaysThisYear.length}`), h('span', {}, late ? `${late} late` : 'never late')))))
       : empty('Shows once 3 Sunday services are recorded this year.'));
 
+  // ---- Haven't been coming: members who missed the last 3 church services (the same people as the
+  // "missed 3 services" card), longest away first, with a call / WhatsApp button and their last visit.
+  const lastSeen = (id) => church.find((a) => seenIn(a, id))?.date ?? null; // church is newest first
+  const away = absent.map((m) => ({ m, last: lastSeen(m.id) })).sort((a, b) => (a.last ?? '').localeCompare(b.last ?? ''));
+  const openProfile = async (id) => { if (!tabs.includes('members')) return; (await import('./members.js')).showMemberProfile(id, { label: 'Home', tab: 'dashboard' }); go('members'); };
+  const awayCard = wantsPeople && recent.length === 3 && h('div', { class: 'card away-card' },
+    h('div', { class: 'faithful-head' }, h('b', { class: 'faithful-title' }, h('span', { class: 'faithful-ico away-ico' }, icon('userPlus', { size: 16 })), 'Haven’t been coming'),
+      h('span', { class: 'hint' }, 'Missed the last 3 services')),
+    away.length ? h('div', {},
+      h('ul', { class: 'away-list' }, away.slice(0, 6).map(({ m, last }) => h('li', {},
+        avatar(m.name, m.photo, 36),
+        h('button', { type: 'button', class: 'away-who', onclick: () => openProfile(m.id), title: `Open ${m.name}'s profile` }, h('b', {}, m.name),
+          h('span', {}, last ? `Last came ${fmtDate(last)} · ${Math.round((now - new Date(`${last}T00:00:00`)) / 86_400_000)} days ago` : 'Not seen yet')),
+        h('div', { class: 'away-actions' },
+          m.phone && h('a', { class: 'icon-btn', href: `tel:${m.phone}`, title: `Call ${m.phone}`, 'aria-label': `Call ${m.name}` }, icon('phone', { size: 15 })),
+          m.phone && h('a', { class: 'icon-btn', href: `https://wa.me/${m.phone.replace(/\D/g, '').replace(/^0/, '233')}`, target: '_blank', rel: 'noopener', title: 'WhatsApp', 'aria-label': `WhatsApp ${m.name}` }, icon('chat', { size: 15 })))))),
+      away.length > 6 && h('button', { type: 'button', class: 'link-btn away-more', onclick: () => { showMembersFiltered({ ids: away.map((x) => x.m.id), label: 'Missed the last 3 services' }); go('members'); } }, `See all ${away.length}`))
+      : h('p', { class: 'away-none' }, icon('attendance', { size: 18 }), 'Everyone has come at least once in the last 3 services.'));
+
   const genderCard = wantsPeople && members.length > 0 && h('div', { class: 'card' }, h('b', {}, 'Men, women & children'), segmentDonut(genderSplit(members, todayStr), { centerLabel: 'members' }));
 
   // ---- hero card: a dark navy gradient card up top (church identity + a few headline
@@ -245,6 +268,56 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   const heroBadge = h('div', { class: cs.logo ? 'dash-hero-badge' : 'dash-hero-badge icon' },
     cs.logo ? h('img', { src: cs.logo, alt: '' }) : icon('church', { size: 24 }));
   if (cs.logo) fitLogoToBackground(heroBadge, cs.logo, getComputedStyle(document.documentElement).getPropertyValue('--navy'));
+
+  // ---- Giving, full width: one bar per day of the month (or per month for the last six), with the
+  // amount on each bar, Sundays marked, today highlighted, and arrows to look at earlier months.
+  const short = (v) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}m` : v >= 1000 ? `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1).replace(/\.0$/, '')}k` : String(Math.round(v)));
+  function givingCard() {
+    const card = h('div', { class: 'card giving-chart' });
+    const draw = () => {
+      const base = new Date(now.getFullYear(), now.getMonth() + giveOffset, 1);
+      const y = base.getFullYear(), mi = base.getMonth(), key = `${y}-${String(mi + 1).padStart(2, '0')}`;
+      const monthName = base.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      let cols, title, summary;
+      if (giveView === 'days') {
+        const days = new Date(y, mi + 1, 0).getDate();
+        const rows = income(tx).filter((t) => t.date.startsWith(key));
+        const vals = [...Array(days)].map((_, i) => sum(rows.filter((t) => Number(t.date.slice(8, 10)) === i + 1), signedAmount));
+        const total = vals.reduce((a, b) => a + b, 0), best = vals.indexOf(Math.max(...vals));
+        cols = vals.map((v, i) => {
+          const d = new Date(y, mi, i + 1), iso = `${key}-${String(i + 1).padStart(2, '0')}`;
+          return { v, label: String(i + 1), sunday: d.getDay() === 0, today: iso === todayStr, future: iso > todayStr, minor: i > 0 && d.getDay() !== 0 && iso !== todayStr,
+            tip: `${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}: ${money(v)}` };
+        });
+        title = giveOffset === 0 ? 'Giving this month' : `Giving in ${monthName}`;
+        const bd = new Date(y, mi, best + 1);
+        summary = total ? `${money(total)} · best day ${bd.toLocaleDateString(undefined, { weekday: 'short' })} ${bd.getDate()} ${bd.toLocaleDateString(undefined, { month: 'short' })} (${money(vals[best])})` : 'Nothing recorded yet';
+      } else {
+        const ms = [...Array(6)].map((_, i) => new Date(y, mi - 5 + i, 1));
+        cols = ms.map((d) => { const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, v = sum(income(tx).filter((t) => t.date.startsWith(k)), signedAmount);
+          return { v, label: d.toLocaleDateString(undefined, { month: 'short' }), today: k === todayStr.slice(0, 7), tip: `${d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}: ${money(v)}` }; });
+        title = 'Giving, last six months';
+        summary = `${money(cols.reduce((a, c) => a + c.v, 0))} in six months`;
+      }
+      const max = Math.max(1, ...cols.map((c) => c.v));
+      card.replaceChildren(
+        h('div', { class: 'giving-chart-head' },
+          h('div', {}, h('b', {}, title), h('span', { class: 'hint' }, summary)),
+          h('div', { class: 'giving-chart-tools' },
+            h('div', { class: 'seg' }, [['days', 'Days'], ['months', 'Months']].map(([k, l]) => h('button', { type: 'button', class: giveView === k ? 'on' : '', onclick: () => { giveView = k; draw(); } }, l))),
+            h('button', { type: 'button', class: 'icon-btn', title: 'Earlier', 'aria-label': 'Earlier', onclick: () => { giveOffset -= 1; draw(); } }, icon('chevronLeft', { size: 16 })),
+            h('span', { class: 'giving-chart-month' }, monthName),
+            h('button', { type: 'button', class: 'icon-btn', title: 'Later', 'aria-label': 'Later', disabled: giveOffset >= 0, onclick: () => { giveOffset = Math.min(0, giveOffset + 1); draw(); } }, h('span', { style: 'display:flex;transform:rotate(180deg)' }, icon('chevronLeft', { size: 16 }))))),
+        h('div', { class: `daybars ${giveView}` },
+          h('div', { class: 'daybars-grid' }, [1, 0.5, 0].map((f) => h('div', { class: 'daybars-line' }, h('span', {}, f ? short(max * f) : '0')))),
+          h('div', { class: 'daybars-cols' }, cols.map((c) => h('div', { class: `dbar-col ${c.sunday ? 'sunday' : ''} ${c.today ? 'today' : ''} ${c.future ? 'future' : ''} ${c.minor ? 'minor' : ''}`.trim(), title: c.tip },
+            h('div', { class: 'dbar-wrap' }, c.v > 0 && h('span', { class: 'dbar-val' }, short(c.v)), h('div', { class: 'dbar', style: `height:${(c.v / max) * 100}%` })),
+            h('span', { class: 'dbar-day' }, c.label))))),
+        giveView === 'days' && h('div', { class: 'daybars-key hint' }, h('span', { class: 'key-sun' }, 'Sundays'), h('span', { class: 'key-today' }, 'Today')));
+    };
+    draw();
+    return card;
+  }
 
   return h('div', {},
     h('div', { class: 'dash-hero' },
@@ -296,10 +369,11 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
       wantsFinance && tile('finance', money(sum(income(tx).filter((t) => t.date.startsWith(month)), signedAmount)), "This month's giving", 'finance',
         `Today ${money(sum(income(tx).filter((t) => t.date === todayStr), signedAmount))}`)),
     attentionRow,
-    (tipsCard || faithfulCard) && h('div', { class: 'grid home-pair' }, tipsCard, faithfulCard),
+    (faithfulCard || awayCard) && h('div', { class: 'grid home-pair' }, faithfulCard, awayCard),
+    tipsCard,
+    wantsFinance && givingCard(),
     h('div', { class: 'grid wide' },
       attChart.length > 1 && h('div', { class: 'card' }, h('b', {}, 'Attendance trend'), barChart(attChart)),
-      wantsFinance && h('div', { class: 'card' }, h('b', {}, 'Giving by month'), barChart(giveChart, { format: (v) => (v >= 1000 ? Math.round(v / 1000) + 'k' : Math.round(v)) })),
       wantsPeople && statusTotal > 0 && h('div', { class: 'card' }, h('b', {}, 'Members by status'),
         h('div', { class: 'ring-row' }, statusCounts.map((s, i) => ringStat(statusTotal ? (s.value / statusTotal) * 100 : 0, s.label, RING_COLORS[i % RING_COLORS.length])))),
       genderCard,

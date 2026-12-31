@@ -532,7 +532,8 @@ export async function membersView(ctx) {
     listEl.replaceChildren(...rows.map((m) => h('li', { class: `people-row click ${m.id === selectedMemberId ? 'selected' : ''}`, onclick: () => selectMember(m) },
       sel && h('span', { class: 'sel-col noprint', onclick: (e) => e.stopPropagation() }, sel.box(m.id)),
       avatar(m.name, m.photo, 34),
-      h('div', { class: 'people-row-who' }, h('b', {}, m.name), h('span', { class: 'hint' }, state.only?.kind === 'birthday' && m.birthday ? `Turns ${ageFromBirthday(m.birthday)} today 🎂` : [m.phone || hName[m.householdId] || '', hasId(m) && `ID ${m.deviceUserId}`].filter(Boolean).join(' · '))),
+      h('div', { class: 'people-row-who' }, h('b', {}, m.name), h('span', { class: 'hint' }, state.only?.kind === 'birthday' && m.birthday ? `Turns ${ageFromBirthday(m.birthday)} today 🎂`
+        : state.only?.kind === 'birthday-soon' && m.birthday ? `Turns ${ageFromBirthday(m.birthday) + 1} on ${new Date(`${today().slice(0, 4)}-${m.birthday.slice(5)}T00:00:00`) < new Date(`${today()}T00:00:00`) ? fmtDate(`${Number(today().slice(0, 4)) + 1}-${m.birthday.slice(5)}`) : fmtDate(`${today().slice(0, 4)}-${m.birthday.slice(5)}`)} 🎂` : [m.phone || hName[m.householdId] || '', hasId(m) && `ID ${m.deviceUserId}`].filter(Boolean).join(' · '))),
       statusPill(m.status))));
     if (!rows.length) listEl.append(h('li', {}, empty(list.length ? 'No one matches those filters.' : 'No members yet — add your first member.')));
     sel?.sync(rows.map((m) => m.id));

@@ -1483,3 +1483,46 @@ button.hint.warn-text.link-btn { text-align:left; text-decoration:underline; col
 .year-theme-text { margin:6px auto 4px; max-width:900px; font-size:clamp(22px, 2.6vw, 34px); font-weight:800; line-height:1.15; letter-spacing:-.015em; color:var(--ink); text-wrap:balance; }
 .year-theme-text::before { content:'“'; color:var(--accent); margin-right:2px; } .year-theme-text::after { content:'”'; color:var(--accent); margin-left:2px; }
 .year-theme-verse { font-size:14px; font-weight:600; font-style:italic; color:var(--mute); }
+/* Home: giving as one full-width bar chart, a bar for each day of the month (dashboard.js givingCard). */
+.giving-chart { margin-bottom:14px; }
+.giving-chart-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+.giving-chart-head > div:first-child { display:flex; flex-direction:column; gap:2px; }
+.giving-chart-head b { font-size:16px; }
+.giving-chart-tools { display:flex; align-items:center; gap:6px; }
+.giving-chart-month { min-width:120px; text-align:center; font-weight:650; font-size:13.5px; }
+.icon-btn:disabled { opacity:.35; cursor:default; }
+.daybars { position:relative; height:240px; padding:0 0 24px 44px; }
+.daybars-grid { position:absolute; inset:0 0 24px 44px; display:flex; flex-direction:column; justify-content:space-between; pointer-events:none; }
+.daybars-line { position:relative; border-top:1px dashed var(--line); height:0; }
+.daybars-line span { position:absolute; left:-44px; top:-8px; width:38px; text-align:right; font-size:11px; color:var(--mute); font-variant-numeric:tabular-nums; }
+.daybars-cols { position:relative; height:100%; display:flex; align-items:stretch; gap:4px; }
+.dbar-col { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; }
+.dbar-wrap { position:relative; flex:1; width:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }
+.dbar { width:100%; max-width:34px; min-height:0; border-radius:5px 5px 2px 2px; background:linear-gradient(180deg, color-mix(in srgb, var(--tone-orange) 82%, #fff), var(--tone-orange)); transition:filter .12s; }
+.daybars.months .dbar { max-width:70px; }
+.dbar-col:hover .dbar { filter:brightness(1.08) saturate(1.1); }
+.dbar-val { font-size:10.5px; font-weight:700; color:var(--ink); margin-bottom:3px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.dbar-day { position:absolute; bottom:-22px; font-size:11px; color:var(--mute); font-variant-numeric:tabular-nums; }
+.dbar-col { position:relative; }
+.dbar-col.sunday .dbar-day { color:var(--primary-text); font-weight:800; }
+.dbar-col.sunday .dbar { background:linear-gradient(180deg, color-mix(in srgb, var(--primary) 70%, #fff), var(--primary)); }
+.dbar-col.today .dbar-day { background:var(--accent); color:var(--accent-ink); border-radius:99px; padding:0 6px; font-weight:800; }
+.dbar-col.future .dbar-day { opacity:.5; }
+@media (max-width:760px) { .dbar-col.minor .dbar-day { display:none; } }
+.daybars-key { display:flex; gap:16px; margin-top:8px; font-size:12px; }
+.daybars-key span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+.key-sun::before { background:var(--primary); } .key-today::before { background:var(--accent); }
+.view-arrive .dbar { transform-origin:center bottom; animation:bar-rise .7s cubic-bezier(.2,.7,.2,1) .05s both; }
+@media (prefers-reduced-motion: reduce) { .view-arrive .dbar { animation:none; } }
+@media (max-width:760px) { .daybars { height:200px; padding-left:34px; } .daybars-grid { left:34px; } .daybars-line span { left:-34px; width:30px; } .daybars-cols { gap:2px; } .dbar-val { display:none; } .dbar-day { font-size:9px; } }
+/* Home: "Haven't been coming" beside Faithful attenders. */
+.away-ico { background:color-mix(in srgb, var(--tone-purple) 18%, var(--panel)) !important; color:var(--tone-purple) !important; }
+.away-list { list-style:none; margin:8px 0 0; padding:0; }
+.away-list li { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
+.away-list li:last-child { border-bottom:0; }
+.away-who { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; border:0; background:none; padding:0; font:inherit; color:var(--ink); text-align:left; cursor:pointer; }
+.away-who b { font-size:14px; } .away-who span { font-size:12px; color:var(--mute); }
+.away-who:hover b { color:var(--primary-text); text-decoration:underline; }
+.away-actions { display:flex; gap:6px; } .away-actions a { text-decoration:none; }
+.away-more { margin-top:8px; font-size:13px; }
+.away-none { display:flex; align-items:center; gap:8px; color:var(--ok); font-weight:600; margin:14px 0 4px; }
