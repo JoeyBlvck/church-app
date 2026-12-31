@@ -27,7 +27,8 @@ export function reportSectionsFor(user) {
     people && { key: 'printables', label: 'Printables & ID cards' },
   ].filter(Boolean);
 }
-export const setReportsSection = (k) => { section = k; };
+let sectionPicked = false; // set by the side menu just before the page opens: a fresh sign-in must not undo it
+export const setReportsSection = (k) => { section = k; sectionPicked = true; };
 export const currentReportsSection = () => section;
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -70,7 +71,8 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
     repo.churchName(), repo.list('settings')]);
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   // A different login starts from the beginning (the choices above belong to whoever set them).
-  if (lastUserId !== user.id) { lastUserId = user.id; section = null; Object.assign(fin, { period: 'month', anchor: null, view: 'summary', memberId: null, q: '' }); Object.assign(att, { period: 'month', anchor: null, view: 'summary', memberId: null, q: '', scope: '', sort: 'name' }); }
+  if (lastUserId !== user.id) { lastUserId = user.id; if (!sectionPicked) section = null; Object.assign(fin, { period: 'month', anchor: null, view: 'summary', memberId: null, q: '' }); Object.assign(att, { period: 'month', anchor: null, view: 'summary', memberId: null, q: '', scope: '', sort: 'name' }); }
+  sectionPicked = false;
   const sections = reportSectionsFor(user);
   if (!sections.some((s) => s.key === section)) section = sections[0]?.key ?? 'overview';
   fin.anchor ??= today(); att.anchor ??= today();
