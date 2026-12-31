@@ -526,14 +526,14 @@ async function renderScreen() {
     const sub = SUBS[t];
     const goTop = async () => { if (t === 'ministries') (await import('./views/ministries.js')).closeMinistryPage(); if (t === 'services') (await import('./views/services.js')).closeServicePage();
       if (t === 'finance' && t !== tab) (await import('./views/finance.js')).setFinanceTab('transactions');
-      if (sub) { navState[t] = true; saveNavState(); } setTab(t); render(); };
+      setTab(t); render(); }; // the name only opens the screen; its arrow alone opens or closes the list
     if (!sub) {
       navItems.push(h('button', { class: t === tab ? 'on' : '', onclick: goTop }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', {}, LABEL[t])));
       continue;
     }
-    const expanded = navState[t] ?? t === tab;
+    const expanded = navState[t] ?? false; // closed until its arrow is clicked
     const list = h('div', { class: 'nav-sub', hidden: !expanded }, sub.items.map((it) => h('button', { type: 'button', 'data-key': it.key, class: `${t === tab && sub.current === it.key ? 'on' : ''} ${it.paused ? 'paused' : ''} ${it.child ? 'child' : ''}`.trim(), title: it.label,
-      onclick: () => { sub.open(it.key); navState[t] = true; saveNavState(); window.scrollTo(0, 0); setTab(t); render(); } },
+      onclick: () => { sub.open(it.key); window.scrollTo(0, 0); setTab(t); render(); } },
       h('span', { class: 'nav-sub-label' }, it.label), it.note && h('small', {}, it.note))));
     // The arrow only opens or closes the list (in place, without redrawing the page); the name itself goes to the screen.
     const caret = h('span', { class: `nav-caret ${expanded ? 'open' : ''}`, role: 'button', tabindex: '0', 'aria-label': `${expanded ? 'Hide' : 'Show'} ${LABEL[t]} list`, 'aria-expanded': String(expanded),
