@@ -1,11 +1,11 @@
 // Annual programme calendar: a short list of church-wide events (Harvest, Watch Night,
 // Annual Convention…), each optionally repeating every year on the same date. The
 // dashboard shows whichever of these fall within the next two weeks, with a countdown.
-import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage, memberChoices, photoPicker } from '../ui.js';
+import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage, memberChoices, photoPicker, today } from '../ui.js';
 import { icon } from '../icons.js';
 import { fmtTime } from '../ui.js';
 import { sessionsEditor, timesLabel } from '../sessions.js';
-import { DAY_NAMES } from '../importers.js';
+import { DAY_NAMES, isSpecialWeek, specialDates } from '../importers.js';
 import { linkProgrammeSession, rollYearlyProgrammes, sessionDaysOf, programmeDates } from '../programme-link.js';
 
 const REG_STATUSES = ['registered', 'attended', 'cancelled'];
@@ -18,7 +18,7 @@ export async function programmesView({ repo, user, members, rerender, go }) {
   const canManage = ['owner', 'admin', 'secretary'].includes(user.role);
   const [raw, regs, churchName, settingsList] = await Promise.all([repo.list('programmes'), repo.list('registrations'), repo.churchName(), repo.list('settings')]);
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
-  let services = canManage ? await repo.list('services').catch(() => []) : [];
+  let services = await repo.list('services').catch(() => []); // special weeks, for Free dates (and the roll-over below)
   if (canManage && await rollYearlyProgrammes(repo, raw, services).catch(() => false)) return programmesView({ repo, user, members, rerender, go });
   const grace = Number(cs.lateGraceMinutes ?? 15);
   const withOcc = raw.map((p) => { const occ = nextOccurrence(p.date, p.recurring); return { ...p, occ, days: daysUntil(occ) }; });
@@ -268,12 +268,73 @@ export async function programmesView({ repo, user, members, rerender, go }) {
       h('tbody', {}, list.map((p) => { const c = regCounts(p.id); return h('tr', {},
         h('td', {}, p.name), h('td', {}, fmtDate(dateKey(p.occ))), h('td', {}, p.location ?? ''), h('td', {}, c.registered), h('td', {}, c.attended), h('td', {}, c.cancelled)); })))) : null;
 
+  // ---- Free dates: a month calendar of which days already have a programme or special week, so a free
+  // day, weekend or week for a new programme is easy to find. Weekly services (Sunday service, Bible
+  // studies…) happen every week, so they don't count as busy.
+  let freeMonth = today().slice(0, 7);
+  const busyIn = (year) => {
+    const busy = new Map(); // date -> [names]
+    const mark = (d, name) => { if (!busy.has(d)) busy.set(d, []); if (!busy.get(d).includes(name)) busy.get(d).push(name); };
+    for (const p of raw) {
+      const base = p.recurring ? `${year}${p.date.slice(4)}` : p.date;
+      const ds = p.takeAttendance ? programmeDates({ ...p, date: base, recurring: false }) : [base];
+      for (const d of ds) mark(d, p.name);
+    }
+    for (const sp of services.filter(isSpecialWeek)) if (!sp.programmeId) for (const d of specialDates(sp)) mark(d, sp.name);
+    return busy;
+  };
+  const freeDates = () => {
+    const body = h('div', { class: 'free-dates' });
+    const draw = () => {
+      const [y, m] = freeMonth.split('-').map(Number);
+      const busy = new Map([...busyIn(y - 1), ...busyIn(y), ...busyIn(y + 1)]);
+      const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate();
+      const lead = (first.getDay() + 6) % 7; // weeks start on Monday
+      const iso = (d) => `${freeMonth}-${String(d).padStart(2, '0')}`;
+      const todayIso = today();
+      const cells = [...Array(lead)].map(() => h('div', { class: 'fd-cell empty' }));
+      for (let d = 1; d <= days; d++) {
+        const k = iso(d), names = busy.get(k) ?? [], wkday = new Date(y, m - 1, d).getDay(), past = k < todayIso;
+        cells.push(h(names.length || past || !canManage ? 'div' : 'button', {
+          type: 'button', class: `fd-cell ${names.length ? 'busy' : 'free'} ${wkday === 0 || wkday === 6 ? 'weekend' : ''} ${past ? 'past' : ''} ${k === todayIso ? 'today' : ''}`.replace(/\s+/g, ' ').trim(),
+          title: names.length ? names.join(', ') : past ? '' : 'Free: add a programme on this day',
+          ...(!names.length && !past && canManage && { onclick: () => { dlg.close(); editForm({ date: k }); } }) },
+          h('span', { class: 'fd-day' }, d), ...names.slice(0, 2).map((n) => h('span', { class: 'fd-name' }, n)), names.length > 2 && h('span', { class: 'fd-name' }, `+${names.length - 2} more`)));
+      }
+      // Free weekends (Saturday and Sunday both free) and free whole weeks (Monday to Sunday) this month.
+      const free = (d) => d >= todayIso && !busy.has(d);
+      const fmt = (d) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+      const weekends = [], weeks = [];
+      for (let d = 1; d <= days; d++) {
+        const dt = new Date(y, m - 1, d), k = iso(d);
+        if (dt.getDay() === 6) { const sun = dateKey(new Date(y, m - 1, d + 1)); if (free(k) && free(sun)) weekends.push(`${fmt(k)} – ${fmt(sun)}`); }
+        if (dt.getDay() === 1) { const all = [...Array(7)].map((_, i) => dateKey(new Date(y, m - 1, d + i))); if (all.every(free)) weeks.push(`${fmt(all[0])} – ${fmt(all[6])}`); }
+      }
+      const monthName = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      body.replaceChildren(
+        h('div', { class: 'bar' },
+          h('div', { class: 'giving-chart-tools' },
+            h('button', { type: 'button', class: 'icon-btn', title: 'Earlier month', 'aria-label': 'Earlier month', onclick: () => { freeMonth = dateKey(new Date(y, m - 2, 1)).slice(0, 7); draw(); } }, icon('chevronLeft', { size: 16 })),
+            h('span', { class: 'giving-chart-month' }, monthName),
+            h('button', { type: 'button', class: 'icon-btn', title: 'Later month', 'aria-label': 'Later month', onclick: () => { freeMonth = dateKey(new Date(y, m, 1)).slice(0, 7); draw(); } }, h('span', { style: 'display:flex;transform:rotate(180deg)' }, icon('chevronLeft', { size: 16 })))),
+          h('div', { class: 'fd-key hint' }, h('span', { class: 'k-free' }, 'Free'), h('span', { class: 'k-busy' }, 'Has a programme'))),
+        h('div', { class: 'fd-summary' },
+          h('div', {}, h('b', {}, 'Free weekends: '), weekends.length ? weekends.join(' · ') : 'none left this month'),
+          h('div', {}, h('b', {}, 'Free whole weeks: '), weeks.length ? weeks.join(' · ') : 'none this month')),
+        h('div', { class: 'fd-grid' }, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => h('div', { class: 'fd-head' }, x)), cells),
+        canManage && h('p', { class: 'hint' }, 'Click a free day to add a programme on it.'));
+    };
+    draw();
+    const dlg = modal('Free dates for a programme', body, { xwide: true });
+  };
+
   return h('div', {},
     printHead, h('div', { class: 'print-only' }, printSection('Upcoming', upcoming), printSection('Past', past)),
     h('div', { class: 'bar noprint' }, h('h2', {}, 'Programme calendar'),
       h('div', { class: 'actions' },
         h('button', { class: 'btn ghost', onclick: () => printPage() }, icon('print', { size: 15 }), 'Export PDF'),
         h('button', { class: 'btn ghost', onclick: exportCsv }, icon('download', { size: 15 }), 'Export CSV'),
+        h('button', { class: 'btn ghost', onclick: () => freeDates() }, icon('calendar', { size: 15 }), 'Free dates'),
         canManage && h('button', { class: 'btn', onclick: () => editForm() }, icon('plus', { size: 15 }), 'Add programme'))),
     h('p', { class: 'hint noprint' }, "Your church's yearly calendar of programmes. Whichever one is coming up within the next two weeks also shows on the Home dashboard, counting down to the day."),
     h('div', { class: 'prog-shell noprint' }, listPane, detailPane));

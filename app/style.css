@@ -1614,3 +1614,24 @@ ul.session-late { margin:4px 0 0; padding-left:18px; }
 .prog-thumb { width:34px; height:34px; border-radius:8px; object-fit:cover; flex:none; }
 .ministry-hero-logo.has-image { padding:0; overflow:hidden; background:#fff; }
 .ministry-hero-logo.has-image img { width:100%; height:100%; object-fit:cover; display:block; }
+/* Programmes -> Free dates: a month calendar, busy days with their programme, free days to click */
+.free-dates .bar { margin-bottom:8px; }
+.fd-key { display:flex; gap:14px; align-items:center; }
+.fd-key span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+.fd-key .k-free::before { background:color-mix(in srgb, var(--good, #16a34a) 22%, transparent); border:1px solid color-mix(in srgb, var(--good, #16a34a) 50%, transparent); }
+.fd-key .k-busy::before { background:color-mix(in srgb, var(--primary) 20%, transparent); border:1px solid color-mix(in srgb, var(--primary) 50%, transparent); }
+.fd-summary { display:grid; gap:4px; margin:4px 0 12px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--primary) 6%, transparent); font-size:13.5px; }
+.fd-grid { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:6px; }
+.fd-head { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); text-align:center; padding:2px 0; }
+.fd-cell { min-height:74px; padding:6px 7px; border-radius:10px; border:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; gap:3px; text-align:left; font:inherit; color:inherit; min-width:0; }
+.fd-cell.empty { border:0; background:none; }
+.fd-cell.free { background:color-mix(in srgb, var(--good, #16a34a) 8%, var(--panel)); border-color:color-mix(in srgb, var(--good, #16a34a) 30%, var(--line)); }
+button.fd-cell.free { cursor:pointer; }
+button.fd-cell.free:hover { border-color:var(--good, #16a34a); box-shadow:0 0 0 2px color-mix(in srgb, var(--good, #16a34a) 25%, transparent); }
+.fd-cell.busy { background:color-mix(in srgb, var(--primary) 12%, var(--panel)); border-color:color-mix(in srgb, var(--primary) 35%, var(--line)); }
+.fd-cell.past { opacity:.45; }
+.fd-cell.weekend .fd-day { color:var(--primary-text, var(--primary)); }
+.fd-cell.today { outline:2px solid var(--accent); outline-offset:1px; }
+.fd-day { font-weight:750; font-size:13px; }
+.fd-name { font-size:11px; line-height:1.25; font-weight:600; color:var(--primary-text, var(--primary)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width:760px) { .fd-cell { min-height:46px; padding:4px; } .fd-name { display:none; } .fd-cell.busy .fd-day::after { content:' •'; color:var(--primary); } }
