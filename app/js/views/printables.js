@@ -60,7 +60,7 @@ export function idCards({ members, ministries, churchName, cs, user, ministryId,
       h('div', { class: 'idc-foot' }),
       h('div', { class: 'idc-photo' }, m.photo ? h('img', { src: m.photo, alt: '' }) : h('span', {}, initials(m.name))),
       location && h('div', { class: 'idc-loc' }, location),
-      h('div', { class: 'idc-brand' }, h('span', { class: 'idc-logo' }, cs?.logo ? h('img', { src: cs.logo, alt: '' }) : icon('church', { size: 16 })), h('span', {}, churchName || 'Church')),
+      h('div', { class: 'idc-brand' }, h('span', { class: cs?.logo ? 'idc-logo has-img' : 'idc-logo' }, cs?.logo ? h('img', { src: cs.logo, alt: '' }) : icon('church', { size: 16 })), h('span', {}, churchName || 'Church')),
       h('div', { class: 'idc-title' }, 'Member ID Card'),
       h('div', { class: 'idc-rows' }, rows.map(([k, v]) => [h('span', { class: 'idc-k' }, k), h('span', { class: `idc-v ${k === 'Name' ? 'idc-name' : ''}` }, `: ${v}`)]).flat()));
   };
