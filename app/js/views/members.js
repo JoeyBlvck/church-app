@@ -1,5 +1,6 @@
 import { h, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthday, modal, menu, confirmDialog, toast, download, toCsv, empty, attendanceCount, avatar, photoPicker, bulkBar, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
+import { idCards } from './printables.js';
 import { parseCSV } from '../csv.js';
 import { isXlsx, readXlsx } from '../xlsx.js';
 import { rowsToMemberRecords, planMemberImport, splitMinistryNames, matchMinistry, prettyMinistryName, normalizePhone, isValidEmail } from '../importers.js';
@@ -322,6 +323,9 @@ export async function membersView(ctx) {
       family.length > 0 && h('p', {}, h('span', { class: 'hint' }, 'Family: '), family.map((x) => x.name).join(', ')),
       fullDetails);
     const pm = modal(m.name, box);
+    // This window exists only for the printer: invisible on screen, so it never shows up behind or
+    // after the print window (a Mac keeps the print layout until the next click -- see printPage).
+    pm.el.classList.add('print-ghost');
     printPage({ classes: ['printing-modal', ...(full ? ['printing-full'] : [])], after: () => pm.close() });
   };
 
@@ -391,8 +395,8 @@ export async function membersView(ctx) {
     // layout the person shared, and it scales better as more actions get added here later.
     const actionsMenu = menu('Edit', [
       canWrite && { label: 'Edit details', icon: 'edit', onclick: () => openForm(m) },
-      { label: 'Print card', icon: 'print', onclick: () => printCard(m, false) },
-      { label: 'Full details', icon: 'print', onclick: () => printCard(m, true) },
+      { label: 'Print ID card', icon: 'print', onclick: () => idCards({ members: [m], ministries, churchName, cs, user, title: `${m.name} — ID card` }) },
+      { label: 'Print full details', icon: 'print', onclick: () => printCard(m, true) },
       m.phone && { label: 'Call', icon: 'phone', href: `tel:${m.phone}` },
       m.phone && { label: 'WhatsApp', icon: 'chat', href: `https://wa.me/${m.phone.replace(/\D/g, '').replace(/^0/, '233')}`, target: '_blank', rel: 'noopener' },
       canWrite && { label: 'Remove', icon: 'trash', danger: true, onclick: async () => { if (await confirmDialog(`Remove ${m.name} from the church register?`, 'Remove')) { await repo.remove('members', m.id); selectedMemberId = null; toast('Member removed'); rerender(); } } },

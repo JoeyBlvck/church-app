@@ -43,9 +43,10 @@ export function signInSheet({ members, ministries, churchName, cs, user, ministr
         blank.map((_, i) => h('tr', {}, h('td', {}, i + 1), h('td', {}), h('td', {}), h('td', {})))))));
 }
 
-export function idCards({ members, ministries, churchName, cs, user, ministryId }) {
+export function idCards({ members, ministries, churchName, cs, user, ministryId, title = 'Member ID cards' }) {
   const mName = Object.fromEntries(ministries.map((m) => [m.id, m.name]));
-  const people = members.filter((m) => CURRENT(m) && (!ministryId || m.ministryIds?.includes(ministryId))).sort(byName);
+  // One person asked for by name (their profile's Print ID card) is printed whatever their status.
+  const people = members.length === 1 ? members : members.filter((m) => CURRENT(m) && (!ministryId || m.ministryIds?.includes(ministryId))).sort(byName);
   const location = [cs?.location, cs?.district].filter(Boolean).join(', ');
   const card = (m) => h('div', { class: 'id-card' },
     h('div', { class: 'id-card-top' }, cs?.logo ? h('img', { src: cs.logo, alt: '' }) : icon('church', { size: 22 }),
@@ -54,7 +55,7 @@ export function idCards({ members, ministries, churchName, cs, user, ministryId 
       h('div', {}, h('div', { class: 'id-card-name' }, m.name),
         (m.ministryIds ?? []).length > 0 && h('div', { class: 'id-card-line' }, (m.ministryIds ?? []).map((i) => mName[i]).filter(Boolean).slice(0, 2).join(' · ')),
         m.phone && h('div', { class: 'id-card-line' }, m.phone))));
-  sheet('Member ID cards', h('div', {},
+  sheet(title, h('div', {},
     h('p', { class: 'hint noprint' }, `${people.length} card${people.length === 1 ? '' : 's'}. Print on thick paper or card and cut along the edges. They print about 8 to a page.`),
     people.length ? h('div', { class: 'id-cards' }, people.map(card)) : h('p', { class: 'hint' }, 'No members to print cards for.')));
 }

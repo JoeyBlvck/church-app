@@ -1453,3 +1453,6 @@ button.acct-row:hover { background:var(--bg-base); }
 .faithful-title { display:flex; align-items:center; gap:10px; }
 .faithful-ico { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--accent); color:var(--accent-ink); }
 .card-title-ico { display:flex; align-items:center; gap:8px; } .card-title-ico svg { color:var(--primary-text); flex-shrink:0; }
+
+/* A pop-up made only for printing (a member's full details): never seen on screen. */
+@media screen { .backdrop.print-ghost { opacity:0 !important; pointer-events:none !important; animation:none !important; } }
