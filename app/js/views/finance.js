@@ -294,8 +294,9 @@ export async function financeView({ repo, user, ministries, members, rerender, i
   const tabKeys = ['transactions', ...(canManageFinance ? ['tithes', ...givingTabs.map((g) => `giving:${g.type}`)] : []), ...(isLeader ? [] : ['pledges']), ...(canManageFinance ? ['accounts'] : [])];
   if (!tabKeys.includes(financeTab)) financeTab = 'transactions'; // e.g. role changed since the tab was last set
   const tabs = h('div', { class: 'tabs' });
+  // (replaceChildren prints a false as text, so the Add tab button is only passed when it exists)
   const drawTabs = () => tabs.replaceChildren(...tabKeys.map((k) => h('button', { class: financeTab === k ? 'on' : '', onclick: () => { financeTab = k; drawTabs(); TAB_DRAW[k](); } }, TAB_LABEL[k] ?? (isLeader ? 'Ministry finance' : 'Income & expenses'))),
-    canAddTabs && h('button', { type: 'button', class: 'tab-add', title: 'Add a giving tab (Welfare, Building levy…)', onclick: addTab }, icon('plus', { size: 13 }), 'Add tab'));
+    ...(canAddTabs ? [h('button', { type: 'button', class: 'tab-add', title: 'Add a giving tab (Welfare, Building levy…)', onclick: addTab }, icon('plus', { size: 13 }), 'Add tab')] : []));
   drawTabs(); TAB_DRAW[financeTab]();
   return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Finance'), h('div', { class: 'actions' }, !isLeader && h('button', { class: 'btn ghost', onclick: () => pledgeForm() }, icon('plus', { size: 15 }), 'Pledge'), h('button', { class: 'btn', 'data-quick': 'record-giving', onclick: () => txForm() }, icon('plus', { size: 15 }), 'Record'))), tabs, body);
 }
