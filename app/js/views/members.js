@@ -46,8 +46,12 @@ let mobileDetailHidden = false;
 export function memberForm({ repo, user, ministries, households, member = {}, onDone }) {
   const isLeader = user.role === 'leader';
   const mine = new Set(member.ministryIds ?? []);
-  const boxes = ministries.slice().sort(byName).map((m) => h('label', { class: 'check' },
-    h('input', { type: 'checkbox', name: 'min', value: m.id, checked: mine.has(m.id) }), ' ', m.name));
+  // Each main ministry followed by its sub-ministries ("Women Ministry › Joy").
+  const ids = new Set(ministries.map((m) => m.id)), isSub = (m) => m.parentId && ids.has(m.parentId);
+  const parentName = Object.fromEntries(ministries.map((m) => [m.id, m.name]));
+  const ordered = ministries.filter((m) => !isSub(m)).sort(byName).flatMap((m) => [m, ...ministries.filter((x) => x.parentId === m.id).sort(byName)]);
+  const boxes = ordered.map((m) => h('label', { class: `check ${isSub(m) ? 'sub-check' : ''}`.trim() },
+    h('input', { type: 'checkbox', name: 'min', value: m.id, checked: mine.has(m.id) }), ' ', isSub(m) ? `${parentName[m.parentId]} › ${m.name}` : m.name));
   let photo = member.photo ?? null;
   const f = h('form', { onsubmit: async (e) => {
     e.preventDefault();

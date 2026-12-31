@@ -47,6 +47,11 @@ export async function ministriesView({ repo, user, ministries, members, rerender
   const isAdmin = ['owner', 'admin'].includes(user.role);
   const canPost = user.role !== 'treasurer';
   const month = monthKey(today());
+  // Sub-ministries (Joy and YS2 under Women Ministry): a ministry with parentId belongs under that one.
+  // One level only: a sub-ministry cannot have sub-ministries of its own.
+  const byId = Object.fromEntries(ministries.map((m) => [m.id, m]));
+  const parentOf = (m) => (m.parentId && byId[m.parentId] && !byId[m.parentId].parentId ? byId[m.parentId] : null);
+  const subsOf = (m) => ministries.filter((x) => x.parentId === m.id).sort(byName);
   const logoBadge = (m, size) => (m.logo ? h('img', { src: m.logo, class: `ministry-logo${size === 'lg' ? ' lg' : ''}`, alt: '' }) : icon('church', { size: size === 'lg' ? 26 : 18 }));
 
   const editForm = (m = {}) => {
@@ -58,18 +63,26 @@ export async function ministriesView({ repo, user, ministries, members, rerender
       const meetDays = [...f.querySelectorAll('input[name=meetDays]:checked')].map((c) => c.value);
       await repo.save('ministries', { ...m, name: val(f, 'name'), leader: val(f, 'leader'),
         meetDays, meetDay: undefined, meetTime: val(f, 'meetTime') || undefined,
-        description: val(f, 'description'), logo: logo ?? undefined });
+        description: val(f, 'description'), logo: logo ?? undefined, parentId: val(f, 'parentId') || undefined });
       dlg.close(); toast('Saved'); rerender();
     } },
       photoPicker(logo, (p) => { logo = p; }, { label: 'Ministry logo', fit: 'contain' }),
       h('div', { class: 'row' }, field('Ministry name', h('input', { name: 'name', required: true, value: m.name ?? '' })),
+        // A ministry that already has sub-ministries stays a main one.
+        field('Part of', h('select', { name: 'parentId', disabled: m.id && subsOf(m).length > 0 },
+          h('option', { value: '' }, '— a main ministry —'),
+          opts(ministries.filter((x) => x.id !== m.id && !x.parentId).sort(byName).map((x) => [x.id, x.name]), m.parentId ?? '')),
+          m.id && subsOf(m).length ? `It has sub-ministries (${subsOf(m).map((x) => x.name).join(', ')}), so it stays a main ministry.` : 'Choose one to make this a sub-ministry, e.g. Joy under Women Ministry.'),
         field('Leader', h('input', { name: 'leader', value: m.leader ?? '' }), 'Create their login under Staff so they can update this ministry.'),
         field('Meeting time', h('input', { name: 'meetTime', type: 'time', value: m.meetTime ?? '' }))),
       field('Meeting day(s)', h('div', {}, dayBoxes), 'Tick every day this ministry regularly meets.'),
       field('About', h('textarea', { name: 'description', rows: 2 }, m.description ?? '')),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save'),
         m.id && h('button', { type: 'button', class: 'btn del', onclick: async () => {
-          if (await confirmDialog(`Delete the ${m.name} ministry? Members stay in the register.`)) { await repo.remove('ministries', m.id); dlg.close(); rerender(); } } }, icon('trash', { size: 15 }), 'Delete'))));
+          const subs = subsOf(m);
+          if (!(await confirmDialog(`Delete the ${m.name} ministry? Members stay in the register.${subs.length ? ` Its sub-ministries (${subs.map((x) => x.name).join(', ')}) become main ministries.` : ''}`))) return;
+          for (const x of subs) await repo.save('ministries', { ...x, parentId: undefined });
+          await repo.remove('ministries', m.id); openMinistryId = null; dlg.close(); rerender(); } }, icon('trash', { size: 15 }), 'Delete'))));
   };
 
   // Owner/admin already manage everything about a ministry; a ministry's own leader gets just
@@ -283,7 +296,7 @@ export async function ministriesView({ repo, user, ministries, members, rerender
       h('div', { class: 'profile-photo ministry-hero-logo' }, m.logo ? h('img', { src: m.logo, alt: '' }) : icon('church', { size: 34 })),
       h('div', { class: 'profile-who' },
         h('h2', {}, m.name),
-        (m.leader || meets) && h('div', { class: 'profile-sub' }, [m.leader && `Leader: ${m.leader}`, meets && `Meets ${meets}`].filter(Boolean).join(' · ')),
+        (m.leader || meets || parentOf(m)) && h('div', { class: 'profile-sub' }, [parentOf(m) && `Part of ${parentOf(m).name}`, m.leader && `Leader: ${m.leader}`, meets && `Meets ${meets}`].filter(Boolean).join(' · ')),
         h('div', { class: 'profile-tags' },
           lastMet ? h('span', { class: 'profile-tag soft' }, `Last met ${fmtDate(lastMet.date)}`) : h('span', { class: 'profile-tag soft' }, 'No meetings recorded yet'),
           !meetDaysOf(m).length && h('span', { class: 'profile-tag' }, 'No meeting day set'))),
@@ -292,7 +305,8 @@ export async function ministriesView({ repo, user, ministries, members, rerender
     // The ministry's own page: back link, the coloured banner, then attendance, money and updates on
     // the left and the member list on the right (one column on a phone).
     return h('div', { class: 'ministry-page' },
-      h('div', { class: 'bar' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { openMinistryId = null; rerender(); } }, icon('chevronLeft', { size: 15 }), user.role === 'leader' ? 'My ministries' : 'All ministries')),
+      h('div', { class: 'bar' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { openMinistryId = null; rerender(); } }, icon('chevronLeft', { size: 15 }), user.role === 'leader' ? 'My ministries' : 'All ministries'),
+        parentOf(m) && h('button', { type: 'button', class: 'btn ghost sm', onclick: () => openMinistry(parentOf(m)) }, icon('chevronLeft', { size: 15 }), parentOf(m).name)),
       hero,
       m.description && h('p', { class: 'ministry-desc' }, m.description),
       h('div', { class: 'ministry-page-grid' },
@@ -308,7 +322,17 @@ export async function ministriesView({ repo, user, ministries, members, rerender
               const rec = { ministryId: m.id, text: t, date: today(), at: Date.now(), author: user.name }; rec.id = await repo.save('ministryUpdates', rec); mine.unshift(rec); e.target.reset(); drawFeed(); } },
               h('input', { name: 't', placeholder: 'Post an update for this ministry…' }), h('button', { class: 'btn' }, 'Post')),
             feed)),
-        h('div', { class: 'card ministry-roster' }, rosterHeading, addRow, rosterList)));
+        h('div', { class: 'ministry-side' },
+          // A main ministry lists its sub-ministries (Joy, YS2 under Women Ministry) above its members.
+          !parentOf(m) && (subsOf(m).length > 0 || isAdmin) && h('div', { class: 'card sub-ministries' },
+            h('div', { class: 'bar' }, h('h4', {}, `Sub-ministries${subsOf(m).length ? ` (${subsOf(m).length})` : ''}`),
+              isAdmin && h('button', { type: 'button', class: 'btn ghost sm', onclick: () => editForm({ parentId: m.id }) }, icon('plus', { size: 13 }), 'Add sub-ministry')),
+            subsOf(m).length ? h('ul', { class: 'roster-rows' }, subsOf(m).map((x) => {
+              const n = members.filter((p) => p.ministryIds?.includes(x.id)).length;
+              return h('li', { class: 'roster-row' }, h('button', { type: 'button', class: 'roster-who', onclick: () => openMinistry(x) },
+                h('span', { class: 'sub-ico' }, logoBadge(x)), h('span', {}, h('b', {}, x.name), h('small', {}, `${n} member${n === 1 ? '' : 's'}${meetDaysOf(x).length ? ` · meets ${meetLabel(x)}` : ''}`))));
+            })) : h('p', { class: 'hint' }, `Groups inside ${m.name} (e.g. Joy, Young Singles) with their own members, attendance and updates.`)),
+          h('div', { class: 'card ministry-roster' }, rosterHeading, addRow, rosterList))));
   };
 
   // Sub-buttons on each ministry's own card: once a ministry exists, its attendance and finance
@@ -316,7 +340,8 @@ export async function ministriesView({ repo, user, ministries, members, rerender
   // a sub-button click from also triggering the card's onclick (which opens that modal).
   const shown = ministries.slice().sort(byName).filter((m) => !onlyNoMeetDay || !meetDaysOf(m).length);
   if (onlyNoMeetDay && !shown.length) onlyNoMeetDay = false; // all done: back to every ministry
-  const listed = onlyNoMeetDay ? shown : ministries.slice().sort(byName);
+  // Sub-ministries show inside their main ministry's card, not as cards of their own (except in the no-meeting-day list).
+  const listed = onlyNoMeetDay ? shown : ministries.slice().sort(byName).filter((m) => !parentOf(m));
   const cards = listed.map((m) => {
     const n = members.filter((x) => x.ministryIds?.includes(m.id)).length;
     const last = updates.find((u) => u.ministryId === m.id);
@@ -326,6 +351,9 @@ export async function ministriesView({ repo, user, ministries, members, rerender
       // A ministry with no meeting day can't receive weekday clock-in scans (see importers.js attendanceTargetForDay).
       meetDaysOf(m).length ? h('div', { class: 'hint' }, `Meets ${meetLabel(m)}`) : h('div', { class: 'hint warn-text' }, 'No meeting day set'),
       last ? h('p', {}, h('span', { class: 'hint' }, `${fmtDate(last.date)}: `), last.text.length > 90 ? last.text.slice(0, 90) + '…' : last.text) : h('p', { class: 'hint' }, 'No updates yet'),
+      parentOf(m) && h('div', { class: 'hint' }, `Part of ${parentOf(m).name}`),
+      subsOf(m).length > 0 && h('div', { class: 'sub-chips' }, h('span', { class: 'hint' }, 'Sub-ministries:'),
+        subsOf(m).map((x) => h('button', { type: 'button', class: 'pill sub-chip', onclick: (e) => { e.stopPropagation(); openMinistry(x); } }, x.name))),
       // Attendance and Finance both stay inside the ministry's own modal now (see openMinistry)
       // instead of jumping to a separate church-wide page, so these just open that modal.
       h('div', { class: 'actions', style: 'margin-top:8px' },

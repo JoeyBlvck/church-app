@@ -53,8 +53,7 @@ export function idCards({ members, ministries, churchName, cs, user, ministryId 
     h('div', { class: 'id-card-body' }, avatar(m.name, m.photo, 64),
       h('div', {}, h('div', { class: 'id-card-name' }, m.name),
         (m.ministryIds ?? []).length > 0 && h('div', { class: 'id-card-line' }, (m.ministryIds ?? []).map((i) => mName[i]).filter(Boolean).slice(0, 2).join(' · ')),
-        m.phone && h('div', { class: 'id-card-line' }, m.phone),
-        m.joined && h('div', { class: 'id-card-line mute' }, `Member since ${m.joined.slice(0, 4)}`))));
+        m.phone && h('div', { class: 'id-card-line' }, m.phone))));
   sheet('Member ID cards', h('div', {},
     h('p', { class: 'hint noprint' }, `${people.length} card${people.length === 1 ? '' : 's'}. Print on thick paper or card and cut along the edges. They print about 8 to a page.`),
     people.length ? h('div', { class: 'id-cards' }, people.map(card)) : h('p', { class: 'hint' }, 'No members to print cards for.')));

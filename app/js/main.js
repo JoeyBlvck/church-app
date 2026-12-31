@@ -442,7 +442,12 @@ async function renderScreen() {
   }
   if (tabs.includes('ministries') && ministries.length) {
     const mod = await import('./views/ministries.js');
-    SUBS.ministries = { items: ministries.slice().sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')).map((m) => ({ key: m.id, label: m.name })),
+    // Main ministries in name order, each followed by its sub-ministries (indented).
+    const byName2 = (a, b) => (a.name ?? '').localeCompare(b.name ?? '');
+    const ids = new Set(ministries.map((m) => m.id));
+    const isSub = (m) => m.parentId && ids.has(m.parentId);
+    const ordered = ministries.filter((m) => !isSub(m)).sort(byName2).flatMap((m) => [m, ...ministries.filter((x) => x.parentId === m.id).sort(byName2)]);
+    SUBS.ministries = { items: ordered.map((m) => ({ key: m.id, label: m.name, child: isSub(m) })),
       current: tab === 'ministries' ? mod.currentMinistryId() : null, open: (id) => mod.openMinistryPage(id) };
   }
   if (tabs.includes('services')) {
@@ -475,7 +480,7 @@ async function renderScreen() {
       continue;
     }
     const expanded = navState[t] ?? t === tab;
-    const list = h('div', { class: 'nav-sub', hidden: !expanded }, sub.items.map((it) => h('button', { type: 'button', class: `${t === tab && sub.current === it.key ? 'on' : ''} ${it.paused ? 'paused' : ''}`.trim(), title: it.label,
+    const list = h('div', { class: 'nav-sub', hidden: !expanded }, sub.items.map((it) => h('button', { type: 'button', class: `${t === tab && sub.current === it.key ? 'on' : ''} ${it.paused ? 'paused' : ''} ${it.child ? 'child' : ''}`.trim(), title: it.label,
       onclick: () => { sub.open(it.key); navState[t] = true; saveNavState(); window.scrollTo(0, 0); setTab(t); render(); } },
       h('span', { class: 'nav-sub-label' }, it.label), it.note && h('small', {}, it.note))));
     // The arrow only opens or closes the list (in place, without redrawing the page); the name itself goes to the screen.

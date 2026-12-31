@@ -244,6 +244,7 @@ nav .nav-sub button { min-height:32px; padding:6px 10px; gap:8px; font-size:13px
 nav .nav-sub button:hover { background:var(--pill); color:var(--ink); }
 nav .nav-sub button.on { background:color-mix(in srgb, var(--primary) 12%, transparent); color:var(--primary-text); font-weight:650; box-shadow:none; }
 nav .nav-sub button.paused { opacity:.55; }
+nav .nav-sub button.child { padding-left:24px; font-size:12.5px; } nav .nav-sub button.child::before { content:'↳'; margin-left:-14px; margin-right:2px; color:var(--mute); }
 .nav-sub-label { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 nav .nav-sub small { font-size:11px; color:var(--mute); flex-shrink:0; }
 nav .nav-sub button.on small { color:inherit; opacity:.8; }
@@ -643,9 +644,17 @@ tr.today-row td { background:color-mix(in srgb, var(--primary) 7%, transparent);
 .ministry-main > .card, .ministry-page-grid > .card { margin:0; }
 .ministry-main h4, .ministry-roster h4 { margin:0; font-size:15px; }
 .ministry-main .card > h4 { margin-bottom:10px; }
-.ministry-roster { position:sticky; top:16px; max-height:calc(100vh - 120px); overflow:auto; }
+.ministry-roster { max-height:calc(100vh - 120px); overflow:auto; }
 .ministry-roster .roster-add { margin:10px 0 6px; }
 .roster-rows { list-style:none; margin:4px 0 0; padding:0; }
+.ministry-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.ministry-side > .card { margin:0; }
+.sub-ministries .bar { margin-bottom:6px; } .sub-ministries h4 { margin:0; font-size:15px; }
+.sub-ico { display:flex; width:32px; height:32px; align-items:center; justify-content:center; border-radius:9px; background:var(--pill); color:var(--primary-text); flex-shrink:0; overflow:hidden; }
+.sub-ico img { width:100%; height:100%; object-fit:contain; }
+.sub-chips { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+.sub-chip { border:0; cursor:pointer; font:inherit; font-size:12px; }
+.sub-chip:hover { background:var(--primary); color:#fff; }
 .roster-row { display:flex; align-items:center; gap:6px; border-radius:10px; }
 .roster-row:hover { background:var(--pill); }
 .roster-who { flex:1; min-width:0; display:flex; align-items:center; gap:10px; padding:7px 8px; border:0; background:none; font:inherit; color:var(--ink); text-align:left; border-radius:10px; }
