@@ -1,5 +1,5 @@
 import { h, byName, sum, money, today, fmtDate, monthKey, barChart, ringStat, relTime, empty, attendanceCount, signedAmount,
-  nextOccurrence, daysUntil, countdownLabel, fitLogoToBackground, dateKey, avatar, segmentDonut, genderSplit } from '../ui.js';
+  nextOccurrence, daysUntil, countdownLabel, fitLogoToBackground, dateKey, avatar, segmentDonut, genderSplit, modal, ageFromBirthday } from '../ui.js';
 import { icon } from '../icons.js';
 import { rollYearlyProgrammes } from '../programme-link.js';
 import { STATUSES, showMembersFiltered } from './members.js';
@@ -12,7 +12,7 @@ import { isLocalEdition } from '../config.js';
 // days of that month or the last six months. Kept while the app redraws.
 let giveOffset = 0, giveView = 'days';
 
-export async function dashboardView({ repo, user, ministries, members, go, quick, tabs = [] }) {
+export async function dashboardView({ repo, user, ministries, members, go, quick, popup, tabs = [] }) {
   const role = user.role;
   const wantsFinance = ['owner', 'admin', 'treasurer'].includes(role);
   const wantsPeople = role !== 'treasurer';
@@ -154,8 +154,21 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   if (wantsPeople && noDeviceId.length) attention.push({ tone: 'purple', ic: 'fingerprint', cat: 'Clock-in device', title: `${plural(noDeviceId.length, 'member')} without a clock-in ID`, text: 'Their scans on the device are not counted until their member record has the device number.', act: 'Add IDs', run: () => { showMembersFiltered({ clockin: 'missing' }); go('members'); } });
   const noMeetDay = usesDevice ? ministries.filter((m) => !meetDays(m).length) : [];
   if (wantsPeople && noMeetDay.length) attention.push({ tone: 'purple', ic: 'church', cat: 'Ministries', title: `${plural(noMeetDay.length, 'ministry', 'ministries')} with no meeting day`, text: `${noMeetDay.slice(0, 2).map((m) => m.name).join(', ')} — clock-in scans for their meetings are skipped.`, act: 'Set meeting days', run: () => { showMinistriesWithoutMeetingDay(); go('ministries'); } });
+  // Today's birthdays open in a pop-up over Home: who, how old, and a Call or WhatsApp greeting for each.
+  const birthdayPopup = () => {
+    const wa = (m) => `https://wa.me/${m.phone.replace(/\D/g, '').replace(/^0/, '233')}?text=${encodeURIComponent(`Happy birthday, ${m.name.split(' ')[0]}! 🎂 Wishing you God's blessings on your special day. From all of us at ${churchName || 'church'}.`)}`;
+    const dlg = modal(`${plural(bdToday.length, 'birthday')} today 🎂`, h('div', {},
+      h('ul', { class: 'away-list bd-list' }, bdToday.sort(byName).map((m) => h('li', {},
+        avatar(m.name, m.photo, 36),
+        h('button', { type: 'button', class: 'away-who', title: `Open ${m.name}'s profile`, onclick: async () => { dlg.close(); if (!tabs.includes('members')) return; (await import('./members.js')).showMemberProfile(m.id, { label: 'Home', tab: 'dashboard' }); go('members'); } },
+          h('b', {}, m.name), h('span', {}, [ageFromBirthday(m.birthday) != null && `Turns ${ageFromBirthday(m.birthday)} today`, m.phone].filter(Boolean).join(' · '))),
+        h('div', { class: 'away-actions' },
+          m.phone && h('a', { class: 'icon-btn', href: `tel:${m.phone}`, title: `Call ${m.phone}`, 'aria-label': `Call ${m.name}` }, icon('phone', { size: 15 })),
+          m.phone && h('a', { class: 'icon-btn', href: wa(m), target: '_blank', rel: 'noopener', title: 'Send a WhatsApp greeting', 'aria-label': `WhatsApp ${m.name}` }, icon('chat', { size: 15 })))))),
+      h('p', { class: 'hint' }, 'The WhatsApp button opens a greeting ready to send.')));
+  };
   const bdToday = members.filter((m) => m.birthday && m.birthday.slice(5) === todayStr.slice(5));
-  if (wantsPeople && bdToday.length) attention.push({ tone: 'blue', ic: 'cake', cat: 'Birthdays', title: `${plural(bdToday.length, 'birthday')} today`, text: `${firstNames(bdToday, 3)} — send a greeting.`, act: 'See who', run: () => { showMembersFiltered({ ids: bdToday.map((m) => m.id), label: 'Birthdays today', kind: 'birthday' }); go('members'); } });
+  if (wantsPeople && bdToday.length) attention.push({ tone: 'blue', ic: 'cake', cat: 'Birthdays', title: `${plural(bdToday.length, 'birthday')} today`, text: `${firstNames(bdToday, 3)} — send a greeting.`, act: 'See who', run: () => birthdayPopup() });
   // Only four cards fit; the rest go to the bell. Backups and today's birthdays come first (a birthday
   // only matters today), then the others in the order above.
   const FIRST = { Backups: 0, Birthdays: 1 };
@@ -363,7 +376,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
       return acts.length > 0 && quick && h('div', { class: 'quick-actions' }, acts.map(([t, key, ic, label, sub]) =>
         // Each action wears the colour of its screen's number box below (members blue, attendance
         // purple, money orange), so the same job always has the same colour; notices use teal.
-        h('button', { type: 'button', class: `quick-action ${QA_TONE[t] ?? ''}`, onclick: () => quick(t, key) },
+        h('button', { type: 'button', class: `quick-action ${QA_TONE[t] ?? ''}`, onclick: () => (popup ?? quick)(t, key) },
           h('span', { class: 'qa-ico' }, icon(ic, { size: 20 })), h('span', { class: 'qa-text' }, h('b', {}, label), h('span', {}, sub)))));
     })(),
     // A month/day date chip (see .date-chip in style.css) reads at a glance, like a paper

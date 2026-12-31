@@ -913,9 +913,10 @@ svg.chart:not(.donut):not(.ring) { margin-inline:auto; } /* a bar chart sits in 
 /* ---------- modal: plain opaque sheet, no blur ---------- */
 .backdrop {
   position:fixed; inset:0; z-index:20; display:flex; align-items:flex-start; justify-content:center; padding:5vh 12px; overflow-y:auto;
-  background:rgba(16,30,56,.55);
+  background:rgba(16,30,56,.42); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); /* the page behind is blurred */
   animation:fadeIn .16s ease-out;
 }
+@media print { .backdrop { -webkit-backdrop-filter:none; backdrop-filter:none; } }
 .backdrop.closing { animation:fadeOut .14s ease-in forwards; }
 .backdrop.closing .modal { animation:popOut .14s ease-in forwards; }
 @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }

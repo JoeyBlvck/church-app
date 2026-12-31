@@ -65,6 +65,7 @@ const SIDEBAR_HIDDEN = ['staff'];
 // role has — "Home, Members, Finance, Settings" for a role that has all four (owner/admin),
 // fewer of them (plus filler tabs) for a role missing one, such as leader having no dashboard.
 const MOBILE_PRIMARY_PRIORITY = ['dashboard', 'members', 'finance', 'settings'];
+const POPUP_TITLE = { 'post-notice': 'Post a notice' };
 const LABEL = { dashboard: 'Home', services: 'Services', members: 'Members', ministries: 'Ministries', attendance: 'Attendance', finance: 'Finance', announcements: 'Notices', programmes: 'Programmes', reports: 'Reports', staff: 'Staff', settings: 'Settings' };
 const ICON = { dashboard: 'home', services: 'clock', members: 'members', ministries: 'church', attendance: 'attendance', finance: 'finance', announcements: 'notices', programmes: 'calendar', reports: 'reports', staff: 'staff', settings: 'settings' };
 // Each tab's view module is fetched only the first time that tab is actually opened, not all
@@ -394,6 +395,25 @@ async function renderScreen() {
     quick: (t, key) => { setTab(t); render().then(() => {
       if (key.startsWith('reveal:')) return revealInSettings(key.slice(7)); // e.g. Home's "Open backups" card
       const el = document.querySelector(`[data-quick="${key}"]`); if (!el) return; if (el.matches('textarea, input')) el.focus(); else el.click(); }); },
+    // Home's shortcuts (Take attendance, Record giving, Add member, Post notice): the job's pop-up opens
+    // right over Home, blurred behind it, and saving it brings you back to Home. The screen the job
+    // belongs to is only built out of sight to open its form; go there yourself to see the list.
+    popup: async (t, key) => {
+      if (!tabs.includes(t)) return;
+      let wrap = null;
+      const back = async () => { wrap?.close(); await render(); };
+      try {
+        const viewFn = await loadView(t);
+        const view = await viewFn({ ...ctx, rerender: back, go: (x, y) => { wrap?.close(); ctx.go(x, y); }, initialQuery: '', initialMinistryId: '' });
+        const el = view.querySelector?.(`[data-quick="${key}"]`);
+        if (!el) return ctx.quick(t, key);
+        if (el.matches('textarea, input')) { // a form that sits on its page (Post notice): shown in a pop-up of its own
+          const form = el.closest('form') ?? el;
+          wrap = modal(POPUP_TITLE[key] ?? 'New', form, { wide: true });
+          setTimeout(() => el.focus(), 60);
+        } else el.click();
+      } catch (e) { console.error(e); ctx.quick(t, key); }
+    },
     tabs,
     initialQuery: tab === 'members' ? pendingMemberQuery : '', initialMinistryId: (tab === 'attendance' || tab === 'finance') ? pendingMinistryId : '' };
   pendingMemberQuery = ''; pendingMinistryId = '';
