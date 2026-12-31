@@ -3,6 +3,8 @@
 // dashboard shows whichever of these fall within the next two weeks, with a countdown.
 import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
+import { timePicker, fmtTime } from '../ui.js';
+import { linkProgrammeSession, rollYearlyProgrammes, sessionDaysOf } from '../programme-link.js';
 
 const REG_STATUSES = ['registered', 'attended', 'cancelled'];
 const REG_LABEL = { registered: 'Registered', attended: 'Attended', cancelled: 'Cancelled' };
@@ -10,10 +12,13 @@ const REG_LABEL = { registered: 'Registered', attended: 'Attended', cancelled: '
 let progTab = 'upcoming', selectedProgrammeId = null;
 const regView = { id: null, q: '', status: '' };
 
-export async function programmesView({ repo, user, members, rerender }) {
+export async function programmesView({ repo, user, members, rerender, go }) {
   const canManage = ['owner', 'admin', 'secretary'].includes(user.role);
   const [raw, regs, churchName, settingsList] = await Promise.all([repo.list('programmes'), repo.list('registrations'), repo.churchName(), repo.list('settings')]);
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
+  let services = canManage ? await repo.list('services').catch(() => []) : [];
+  if (canManage && await rollYearlyProgrammes(repo, raw, services).catch(() => false)) return programmesView({ repo, user, members, rerender, go });
+  const grace = Number(cs.lateGraceMinutes ?? 15);
   const withOcc = raw.map((p) => { const occ = nextOccurrence(p.date, p.recurring); return { ...p, occ, days: daysUntil(occ) }; });
   const upcoming = withOcc.filter((p) => p.days >= 0).sort((a, b) => a.days - b.days);
   const past = withOcc.filter((p) => p.days < 0).sort((a, b) => b.occ - a.occ);
@@ -99,7 +104,7 @@ export async function programmesView({ repo, user, members, rerender }) {
       canManage && { label: 'Edit programme', icon: 'edit', onclick: () => editForm(p) },
       { label: 'Export registrants (spreadsheet)', icon: 'download', onclick: exportRegs },
       canManage && { label: 'Delete programme', icon: 'trash', danger: true, onclick: async () => {
-        if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await repo.remove('programmes', p.id); selectedProgrammeId = null; rerender(); } } },
+        if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await linkProgrammeSession(repo, { ...p, takeAttendance: false }, services); await repo.remove('programmes', p.id); selectedProgrammeId = null; rerender(); } } },
     ]);
     const rowsBox = h('div', {});
     regList.replaceChildren(...[
@@ -143,6 +148,9 @@ export async function programmesView({ repo, user, members, rerender }) {
           h('span', { class: `pill ${p.days >= 0 && p.days <= 1 ? 'warn' : p.days < 0 ? 'muted' : ''}` }, p.days < 0 ? `Held ${fmtDate(dateKey(p.occ))}` : countdownLabel(p.days))),
         h('div', { class: 'actions' }, actions)),
       p.notes && h('p', {}, p.notes),
+      p.takeAttendance && h('div', { class: 'prog-takes' }, icon('clock', { size: 15 }),
+        h('span', {}, `Takes attendance${p.start ? ` from ${fmtTime(p.start)}` : ''}${sessionDaysOf(p) > 1 ? ` for ${sessionDaysOf(p)} days` : ''}: clock-in on ${sessionDaysOf(p) > 1 ? 'those days' : 'that day'} counts for it.`),
+        p.serviceId && go && h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => { const s = await import('./services.js'); s.openServicePage(p.serviceId); go('services'); } }, 'See its attendance')),
       counts, regList].filter(Boolean));
   };
 
@@ -184,19 +192,38 @@ export async function programmesView({ repo, user, members, rerender }) {
   const editForm = (p = {}) => {
     const dlg = modal(p.id ? 'Edit programme' : 'New programme', h('form', { onsubmit: async (e) => {
       e.preventDefault(); const f = e.target;
-      const id = await repo.save('programmes', { ...p, name: val(f, 'name'), date: val(f, 'date'), recurring: f.elements.recurring.checked,
-        location: val(f, 'location'), notes: val(f, 'notes') });
-      selectedProgrammeId = p.id ?? id;
-      dlg.close(); toast('Saved'); rerender();
+      const take = f.elements.takeAttendance.checked;
+      const rec = { ...p, name: val(f, 'name'), date: val(f, 'date'), recurring: f.elements.recurring.checked,
+        location: val(f, 'location'), notes: val(f, 'notes'), takeAttendance: take,
+        start: take ? val(f, 'start') || undefined : p.start, end: take ? val(f, 'end') || undefined : p.end,
+        sessionDays: take ? sessionDaysOf({ sessionDays: val(f, 'sessionDays') }) : p.sessionDays };
+      if (take && rec.start && rec.end && rec.end.padStart(5, '0') <= rec.start.padStart(5, '0')) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
+      try {
+        delete rec.occ; delete rec.days;
+        const id = await repo.save('programmes', rec); rec.id = rec.id ?? id;
+        if (take || p.serviceId) await repo.save('programmes', await linkProgrammeSession(repo, rec, services));
+        if (take) toast(`Saved. Clock-in on ${rec.sessionDays === 1 ? 'that day' : `those ${rec.sessionDays} days`} counts for ${rec.name}.`);
+        selectedProgrammeId = rec.id;
+      } catch (ex) { return toast(ex.message, 'err'); }
+      dlg.close(); if (!f.elements.takeAttendance.checked) toast('Saved'); rerender();
     } },
       h('div', { class: 'row' }, field('Programme name', h('input', { name: 'name', required: true, value: p.name ?? '', placeholder: 'Annual Convention, Harvest, Watch Night…' })),
         field('Date', h('input', { name: 'date', type: 'date', required: true, value: p.date ?? '' })),
         field('Location', h('input', { name: 'location', value: p.location ?? '', placeholder: 'Main auditorium' }))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'recurring', checked: p.recurring ?? false }), 'Repeats every year on this date'),
       field('Notes', h('textarea', { name: 'notes', rows: 2 }, p.notes ?? '')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'takeAttendance', checked: !!p.takeAttendance }), 'Take attendance and clock-in for this programme'),
+      h('div', { class: 'prog-session' },
+        h('p', { class: 'hint' }, 'Clock-in scans on its dates count for this programme instead of the usual service, and its start time decides who is late. It shows in Services under Special weeks.'),
+        h('div', { class: 'row' },
+          field('Starts', timePicker('start', p.start), `Arriving more than ${grace} minutes after this is late.`),
+          field('Ends', timePicker('end', p.end)),
+          field('Runs for (days)', h('input', { name: 'sessionDays', type: 'number', min: 1, max: 31, value: p.sessionDays ?? 1 }), 'e.g. 3 for a three-day convention'))),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save'),
         p.id && h('button', { type: 'button', class: 'btn del', onclick: async () => {
-          if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await repo.remove('programmes', p.id); selectedProgrammeId = null; dlg.close(); rerender(); } } }, icon('trash', { size: 15 }), 'Delete'))));
+          if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await linkProgrammeSession(repo, { ...p, takeAttendance: false }, services); await repo.remove('programmes', p.id); selectedProgrammeId = null; dlg.close(); rerender(); } } }, icon('trash', { size: 15 }), 'Delete'))));
+    const box = dlg.el?.querySelector('.prog-session'), tick = dlg.el?.querySelector('input[name=takeAttendance]');
+    if (box && tick) { box.hidden = !tick.checked; tick.addEventListener('change', () => { box.hidden = !tick.checked; }); }
   };
 
   // Export CSV / PDF — the whole calendar (upcoming and past), each programme's own

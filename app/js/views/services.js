@@ -5,6 +5,7 @@
 // service, and its start time plus the grace period decides who is late.
 import { h, field, val, timePicker, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
 import { icon } from '../icons.js';
+import { rollYearlyProgrammes } from '../programme-link.js';
 import { DAY_NAMES, dayNameFor, isActiveService, isSpecialWeek, specialOn, specialDates } from '../importers.js';
 
 // The service open as its own page (null = the week's list). Home's "Today" strip opens one.
@@ -42,8 +43,13 @@ async function carryOverServiceTimes(repo, cs, services) {
   return true;
 }
 
-export async function servicesView({ repo, user, members, rerender }) {
+export async function servicesView(args) {
+  const { repo, user, members, rerender } = args;
   const [servicesRaw, att, settingsList] = await Promise.all([repo.list('services'), repo.list('attendance'), repo.list('settings')]);
+  if (['owner', 'admin', 'secretary'].includes(user.role)) {
+    const progs = await repo.list('programmes').catch(() => []);
+    if (await rollYearlyProgrammes(repo, progs, servicesRaw).catch(() => false)) return servicesView(args);
+  }
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const canManage = ['owner', 'admin', 'secretary'].includes(user.role);
   if (['owner', 'admin'].includes(user.role) && await carryOverServiceTimes(repo, cs, servicesRaw)) { rerender(); return h('div'); }
@@ -151,6 +157,7 @@ export async function servicesView({ repo, user, members, rerender }) {
       try { const id = await repo.save('services', rec); dlg.close(); toast(sp.id ? 'Special week updated' : `${rec.name} added`); openServiceId = id; window.scrollTo(0, 0); rerender(); }
       catch (ex) { toast(ex.message, 'err'); }
     } },
+      sp.programmeId && h('p', { class: 'hint prog-made' }, 'Made from a programme: its name, dates and times are set from Programmes, and saving the programme puts them back.'),
       h('p', { class: 'hint' }, 'A revival, convention or crusade that runs on set dates. While it is on, it takes the place of the usual services: clock-in scans on those days count for it, and its start time decides who is late.'),
       h('div', { class: 'row' },
         field('Name *', h('input', { name: 'name', required: true, value: sp.name ?? '', placeholder: 'e.g. Revival Week 2027', autocomplete: 'off' })),
@@ -166,7 +173,10 @@ export async function servicesView({ repo, user, members, rerender }) {
       h('p', { class: 'actions' },
         sp.id && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
           if (!(await confirmDialog(`Delete "${sp.name}"? Attendance already taken for it is kept.`, 'Delete'))) return;
-          await repo.remove('services', sp.id); dlg.close(); openServiceId = null; toast(`${sp.name} deleted`); rerender();
+          await repo.remove('services', sp.id);
+          // Deleting it here also stops its programme taking attendance, so opening Programmes won't bring it back.
+          if (sp.programmeId) { const pr = (await repo.list('programmes')).find((x) => x.id === sp.programmeId); if (pr) await repo.save('programmes', { ...pr, takeAttendance: false, serviceId: undefined }); }
+          dlg.close(); openServiceId = null; toast(`${sp.name} deleted`); rerender();
         } }, icon('trash', { size: 14 }), 'Delete'),
         h('button', { class: 'btn' }, sp.id ? 'Save changes' : 'Add special week')));
     const dlg = modal(sp.id ? `Edit ${sp.name}` : 'Add a special week', f, { wide: true });

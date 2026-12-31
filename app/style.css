@@ -1532,3 +1532,10 @@ button.hint.warn-text.link-btn { text-align:left; text-decoration:underline; col
 .away-actions { display:flex; gap:6px; } .away-actions a { text-decoration:none; }
 .away-more { margin-top:8px; font-size:13px; }
 .away-none { display:flex; align-items:center; gap:8px; color:var(--ok); font-weight:600; margin:14px 0 4px; }
+
+/* Programmes: the "take attendance" part of the form, and the line on a programme that takes it */
+.prog-session { margin:2px 0 6px; padding:10px 12px 2px; border-radius:12px; background:color-mix(in srgb, var(--primary) 5%, transparent); }
+.prog-session[hidden] { display:none; }
+.prog-takes { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:4px 0 12px; padding:9px 12px; border-radius:12px; background:color-mix(in srgb, var(--primary) 7%, transparent); color:var(--primary-text, var(--primary)); font-size:13.5px; }
+.prog-takes .btn { margin-left:auto; }
+.prog-made { color:var(--primary-text, var(--primary)); }

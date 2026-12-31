@@ -1,6 +1,7 @@
 import { h, byName, sum, money, today, fmtDate, monthKey, barChart, ringStat, relTime, empty, attendanceCount, signedAmount,
   nextOccurrence, daysUntil, countdownLabel, fitLogoToBackground, dateKey, avatar, segmentDonut, genderSplit } from '../ui.js';
 import { icon } from '../icons.js';
+import { rollYearlyProgrammes } from '../programme-link.js';
 import { STATUSES, showMembersFiltered } from './members.js';
 import { showMinistriesWithoutMeetingDay } from './ministries.js';
 import { openServicePage } from './services.js';
@@ -20,7 +21,9 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     wantsPeople ? repo.list('ministryUpdates') : [], wantsPeople ? repo.list('messages') : [], repo.list('programmes'), repo.churchName(), repo.list('settings'),
     wantsFinance ? repo.list('funds') : [], wantsPeople ? repo.list('registrations') : [],
     isLocalEdition && canManage ? repo.backupStatus().catch(() => null) : null]);
-  const allServices = wantsPeople ? await repo.list('services').catch(() => []) : []; // the Services tab
+  let allServices = wantsPeople ? await repo.list('services').catch(() => []) : []; // the Services tab
+  // A yearly programme that takes attendance gets next year's sessions set up once this year's has passed.
+  if (wantsPeople && ['owner', 'admin', 'secretary'].includes(user.role) && await rollYearlyProgrammes(repo, programmesRaw, allServices).catch(() => false)) allServices = await repo.list('services').catch(() => allServices);
   const weekly = allServices.filter(isActiveService);
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const month = monthKey(today());
