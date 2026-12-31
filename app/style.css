@@ -1456,3 +1456,7 @@ button.acct-row:hover { background:var(--bg-base); }
 
 /* A pop-up made only for printing (a member's full details): never seen on screen. */
 @media screen { .backdrop.print-ghost { opacity:0 !important; pointer-events:none !important; animation:none !important; } }
+/* Hour : minutes AM/PM (ui.js timePicker). */
+.time-pick { display:flex; align-items:center; gap:6px; }
+.time-pick select { width:auto; min-width:72px; padding-right:28px; background-position:right 9px center; }
+.time-colon { font-weight:700; color:var(--mute); }

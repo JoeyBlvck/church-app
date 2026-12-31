@@ -1,4 +1,4 @@
-import { h, field, val, opts, byName, sum, money, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, monthKey, signedAmount, photoPicker, attendanceCount, attendanceChecklist, avatar } from '../ui.js';
+import { h, field, val, timePicker, opts, byName, sum, money, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, monthKey, signedAmount, photoPicker, attendanceCount, attendanceChecklist, avatar } from '../ui.js';
 import { showMemberProfile } from './members.js';
 import { icon } from '../icons.js';
 import { TYPES, METHODS, post } from './finance.js';
@@ -74,7 +74,7 @@ export async function ministriesView({ repo, user, ministries, members, rerender
           opts(ministries.filter((x) => x.id !== m.id && !x.parentId).sort(byName).map((x) => [x.id, x.name]), m.parentId ?? '')),
           m.id && subsOf(m).length ? `It has sub-ministries (${subsOf(m).map((x) => x.name).join(', ')}), so it stays a main ministry.` : 'Choose one to make this a sub-ministry, e.g. Joy under Women Ministry.'),
         field('Leader', h('input', { name: 'leader', value: m.leader ?? '' }), 'Create their login under Staff so they can update this ministry.'),
-        field('Meeting time', h('input', { name: 'meetTime', type: 'time', value: m.meetTime ?? '' }))),
+        field('Meeting time', timePicker('meetTime', m.meetTime))),
       field('Meeting day(s)', h('div', {}, dayBoxes), 'Tick every day this ministry regularly meets.'),
       field('About', h('textarea', { name: 'description', rows: 2 }, m.description ?? '')),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save'),

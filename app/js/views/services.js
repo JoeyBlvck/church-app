@@ -3,7 +3,7 @@
 // in the 'services' collection. Besides being the weekly timetable, they drive the clock-in device
 // (importers.js attendanceTargetForDay / serviceStartFor): a day's scans are counted for that day's
 // service, and its start time plus the grace period decides who is late.
-import { h, field, val, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
+import { h, field, val, timePicker, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
 import { icon } from '../icons.js';
 import { DAY_NAMES, dayNameFor, isActiveService, isSpecialWeek, specialOn, specialDates } from '../importers.js';
 
@@ -77,15 +77,15 @@ export async function servicesView({ repo, user, members, rerender }) {
       e.preventDefault();
       const rec = { ...s, name: val(f, 'name'), day: val(f, 'day'), start: val(f, 'start') || undefined, end: val(f, 'end') || undefined,
         place: val(f, 'place') || undefined, leader: val(f, 'leader') || undefined, description: val(f, 'description') || undefined, active: f.elements.active.checked };
-      if (rec.start && rec.end && rec.end <= rec.start) return toast('The end time must be after the start time.', 'err');
+      if (rec.start && rec.end && rec.end.padStart(5, '0') <= rec.start.padStart(5, '0')) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
       try { const id = await repo.save('services', rec); dlg.close(); toast(s.id ? 'Service updated' : `${rec.name} added`); if (!s.id) openServiceId = null; else openServiceId = id; rerender(); }
       catch (ex) { toast(ex.message, 'err'); }
     } },
       h('div', { class: 'row' },
         field('Name *', h('input', { name: 'name', required: true, value: s.name ?? '', placeholder: 'e.g. Tuesday Bible studies', autocomplete: 'off' })),
         field('Held every', h('select', { name: 'day' }, opts(DAY_NAMES, s.day ?? 'Sunday'))),
-        field('Starts', h('input', { name: 'start', type: 'time', value: s.start ?? '' }), `Clock-in: arriving more than ${grace} minutes after this is late.`),
-        field('Ends', h('input', { name: 'end', type: 'time', value: s.end ?? '' })),
+        field('Starts', timePicker('start', s.start), `Clock-in: arriving more than ${grace} minutes after this is late.`),
+        field('Ends', timePicker('end', s.end)),
         field('Place', h('input', { name: 'place', value: s.place ?? '', placeholder: 'e.g. Main auditorium' })),
         field('Led by', h('input', { name: 'leader', value: s.leader ?? '', placeholder: 'e.g. Pastor Kwame' }))),
       field('About this service', h('textarea', { name: 'description', rows: 2, placeholder: 'What happens, who it is for…' }, s.description ?? '')),
@@ -147,7 +147,7 @@ export async function servicesView({ repo, user, members, rerender }) {
       const rec = { ...sp, kind: 'special', name: val(f, 'name'), from, to, days: days.length === 7 ? undefined : days,
         start: val(f, 'start') || undefined, end: val(f, 'end') || undefined, place: val(f, 'place') || undefined, leader: val(f, 'leader') || undefined,
         description: val(f, 'description') || undefined, active: f.elements.active.checked };
-      if (rec.start && rec.end && rec.end <= rec.start) return toast('The end time must be after the start time.', 'err');
+      if (rec.start && rec.end && rec.end.padStart(5, '0') <= rec.start.padStart(5, '0')) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
       try { const id = await repo.save('services', rec); dlg.close(); toast(sp.id ? 'Special week updated' : `${rec.name} added`); openServiceId = id; window.scrollTo(0, 0); rerender(); }
       catch (ex) { toast(ex.message, 'err'); }
     } },
@@ -156,8 +156,8 @@ export async function servicesView({ repo, user, members, rerender }) {
         field('Name *', h('input', { name: 'name', required: true, value: sp.name ?? '', placeholder: 'e.g. Revival Week 2027', autocomplete: 'off' })),
         field('First day *', h('input', { name: 'from', type: 'date', required: true, value: sp.from ?? todayIso })),
         field('Last day *', h('input', { name: 'to', type: 'date', required: true, value: sp.to ?? '' })),
-        field('Starts', h('input', { name: 'start', type: 'time', value: sp.start ?? '' }), `Clock-in: arriving more than ${grace} minutes after this is late.`),
-        field('Ends', h('input', { name: 'end', type: 'time', value: sp.end ?? '' })),
+        field('Starts', timePicker('start', sp.start), `Clock-in: arriving more than ${grace} minutes after this is late.`),
+        field('Ends', timePicker('end', sp.end)),
         field('Place', h('input', { name: 'place', value: sp.place ?? '', placeholder: 'e.g. Church auditorium' })),
         field('Speaker / led by', h('input', { name: 'leader', value: sp.leader ?? '', placeholder: 'e.g. Rev. Dr. Asante' }))),
       field('Held on', h('div', { class: 'day-checks' }, dayBoxes), 'Untick days with no session (e.g. a revival on weekday evenings only).'),

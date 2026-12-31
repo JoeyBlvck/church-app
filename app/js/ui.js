@@ -130,6 +130,28 @@ export const signedAmount = (t) => (t.reverses ? -t.amount : t.amount);
 // ---- forms ----
 export const field = (label, input, hint) => h('div', {}, h('label', {}, label), input, hint && h('div', { class: 'hint' }, hint));
 export const val = (form, name) => form.elements[name].value.trim();
+
+// A time chosen as hour, minutes and AM / PM -- every time box in the app. The browser's own time box
+// follows the computer's clock setting, so on a Mac set to 24-hour time it has no AM / PM and "1" means
+// 1 in the morning. The value is still kept as "13:00" (24-hour) in a hidden box named `name`, so
+// val(form, name) reads it like any other field. Empty hour = no time.
+export function timePicker(name, value = '', { required = false } = {}) {
+  const m = String(value ?? '').match(/^(\d{1,2}):(\d{2})/);
+  const h24 = m ? Number(m[1]) : null, min = m ? m[2] : '00';
+  const hidden = h('input', { type: 'hidden', name, value: m ? `${String(h24).padStart(2, '0')}:${min}` : '' });
+  const hour = h('select', { 'aria-label': 'Hour', required }, h('option', { value: '' }, '--'),
+    [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: h24 != null && ((h24 % 12) || 12) === i + 1 }, String(i + 1))));
+  const mins = [...new Set(['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55', min])].sort();
+  const minute = h('select', { 'aria-label': 'Minutes' }, mins.map((x) => h('option', { value: x, selected: x === min }, x)));
+  const ampm = h('select', { 'aria-label': 'AM or PM' }, h('option', { value: 'AM', selected: h24 != null && h24 < 12 }, 'AM'), h('option', { value: 'PM', selected: h24 == null || h24 >= 12 }, 'PM'));
+  const sync = () => {
+    if (!hour.value) { hidden.value = ''; return; }
+    const hh = (Number(hour.value) % 12) + (ampm.value === 'PM' ? 12 : 0);
+    hidden.value = `${String(hh).padStart(2, '0')}:${minute.value}`;
+  };
+  hour.onchange = minute.onchange = ampm.onchange = sync;
+  return h('div', { class: 'time-pick' }, hour, h('span', { class: 'time-colon' }, ':'), minute, ampm, hidden);
+}
 export const opts = (list, selected) => list.map((o) => {
   const [value, label] = Array.isArray(o) ? o : [o, o];
   return h('option', { value, selected: value === selected }, label);
