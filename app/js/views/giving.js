@@ -13,7 +13,10 @@ const view = { mode: 'entry', date: null, method: 'cash', accountId: '', q: '', 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const two = (n) => String(n).padStart(2, '0');
 
-export function givingRegister({ repo, user, members, ministries, tx, accounts, type, label, rerender, onRemove }) {
+export function givingRegister({ repo, user, members, ministries, tx, accounts, type, label, rerender, onRemove, openProfile }) {
+  // A member's name opens their profile (with a button back here), when the app can do that.
+  const tabName = label === 'Tithe' ? 'Tithes' : label;
+  const nameOf = (m) => (openProfile ? h('button', { type: 'button', class: 'name-link', title: `Open ${m.name}'s profile`, onclick: (e) => { e.stopPropagation(); openProfile(m.id, tabName); } }, m.name) : h('b', {}, m.name));
   view.date ??= today();
   view.year ??= today().slice(0, 4);
   const people = members.filter((m) => m.status !== 'inactive' && m.status !== 'deceased').sort(byName);
@@ -60,7 +63,7 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
       tbody.replaceChildren(...list.map((m) => {
         const mine = rowsOf(m.id), today_ = mine.filter((t) => t.date === view.date);
         return h('tr', {},
-          h('td', {}, h('div', { class: 'giver' }, avatar(m.name, m.photo, 30), h('div', {}, h('b', {}, m.name), m.phone && h('small', {}, m.phone)))),
+          h('td', {}, h('div', { class: 'giver' }, avatar(m.name, m.photo, 30), h('div', {}, nameOf(m), m.phone && h('small', {}, m.phone)))),
           h('td', { class: 'num' }, money(given(mine.filter((t) => t.date.startsWith(monthOf))))),
           h('td', { class: 'num' }, money(given(mine.filter((t) => t.date.startsWith(yearOf))))),
           h('td', { class: 'num' }, today_.length ? h('span', { class: 'pill good' }, money(given(today_))) : h('span', { class: 'hint' }, '—')),
@@ -147,7 +150,7 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
           h('tr', { class: 'grid-totals' }, h('th', {}, 'All members'), monthTotals.map((v) => h('th', { class: 'num' }, v ? money(v).replace(/\.00$/, '') : '·')), h('th', { class: 'num' }, money(given(inYear)).replace(/\.00$/, '')))),
         h('tbody', {}, list.length ? list.map((m) => {
           const vals = MONTHS.map((_, i) => cell(monthRows(m.id, i)));
-          return h('tr', {}, h('td', {}, h('b', {}, m.name)),
+          return h('tr', {}, h('td', {}, nameOf(m)),
             vals.map((v, i) => h('td', { class: `num grid-cell ${v > 0 ? 'paid' : i < curMonth ? 'missed' : ''}`, title: `${m.name} · ${MONTHS[i]} ${y}`, onclick: () => openCell(m, i) }, v > 0 ? money(v).replace(/^GHS\s?/, '').replace(/\.00$/, '') : '·')),
             h('td', { class: 'num' }, h('b', {}, money(vals.reduce((a, b) => a + b, 0)).replace(/\.00$/, ''))));
         }) : h('tr', {}, h('td', { colspan: 14 }, empty('Nobody to show.')))))));

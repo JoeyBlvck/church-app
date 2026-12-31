@@ -40,7 +40,7 @@ export function financeTabsFor(user, cs) {
 export const post = (repo, user, t, extra) => repo.save('transactions', { type: t.type, amount: t.amount, method: t.method, memberId: t.memberId,
   ministryId: t.ministryId, pledgeId: t.pledgeId, date: today(), at: Date.now(), recordedBy: user.name, ...extra });
 
-export async function financeView({ repo, user, ministries, members, rerender, initialMinistryId = '' }) {
+export async function financeView({ repo, user, ministries, members, rerender, go, initialMinistryId = '' }) {
   const isLeader = user.role === 'leader';
   // Accounts & funds are the church's overall financial position — gated the same as reports.js's
   // own canFinance (owner/admin/treasurer only), not just "not a leader": a leader can still post
@@ -279,7 +279,8 @@ export async function financeView({ repo, user, ministries, members, rerender, i
   };
 
   // Tithes, and each giving type the church added, get a member-by-member register (views/giving.js).
-  const registerTab = (type, label, removable) => () => body.replaceChildren(givingRegister({ repo, user, members, ministries, tx, accounts, type, label, rerender,
+  const openProfile = typeof go === 'function' ? async (id, label) => { (await import('./members.js')).showMemberProfile(id, { label, tab: 'finance' }); go('members'); } : null;
+  const registerTab = (type, label, removable) => () => body.replaceChildren(givingRegister({ repo, user, members, ministries, tx, accounts, type, label, rerender, openProfile,
     onRemove: removable && canAddTabs ? async () => {
       if (!(await confirmDialog(`Remove the ${label} tab? Everything already recorded as ${label} stays in Income & expenses, statements and reports.`, 'Remove tab'))) return;
       await repo.save('settings', { ...cs, id: 'church', givingTabs: givingTabs.filter((g) => g.type !== type) }); financeTab = 'transactions'; toast(`${label} tab removed`); rerender();

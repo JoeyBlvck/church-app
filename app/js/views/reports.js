@@ -64,7 +64,7 @@ function shift(s, dir) {
   s.anchor = isoOf(a);
 }
 
-export async function reportsView({ repo, user, ministries, members }) {
+export async function reportsView({ repo, user, ministries, members, go, tabs = [] }) {
   const canFinance = ['owner', 'admin', 'treasurer'].includes(user.role);
   const [tx, recs, churchName, settingsList] = await Promise.all([canFinance ? repo.list('transactions') : [], user.role === 'treasurer' ? [] : repo.list('attendance'),
     repo.churchName(), repo.list('settings')]);
@@ -110,6 +110,10 @@ export async function reportsView({ repo, user, ministries, members }) {
   const statGrid = (items) => h('div', { class: 'grid rep-stats' }, items.map(([v, l]) => h('div', { class: 'card stat' }, h('b', {}, v), h('span', {}, l))));
   const searchBox = (s, onInput) => h('input', { type: 'search', class: 'noprint', placeholder: 'Find a member…', value: s.q, oninput: (e) => { s.q = e.target.value.toLowerCase(); onInput(); } });
   const backBtn = (s) => h('button', { type: 'button', class: 'btn ghost sm noprint', onclick: () => { s.memberId = null; redraw(); } }, icon('chevronLeft', { size: 15 }), 'All members');
+  // From a member's report to their profile (and back to this report).
+  const profileBtn = (id) => tabs.includes('members') && typeof go === 'function' && h('button', { type: 'button', class: 'btn ghost sm noprint', onclick: async () => {
+    (await import('./members.js')).showMemberProfile(id, { label: 'Reports', tab: 'reports' }); go('members');
+  } }, icon('members', { size: 14 }), 'Open profile');
 
   // ================= Finance =================
   const financeReport = () => {
@@ -129,7 +133,7 @@ export async function reportsView({ repo, user, ministries, members }) {
       const byType = types.map((ty) => [ty, sum(mine.filter((t) => t.type === ty), signedAmount)]).filter(([, v]) => v);
       const byMonth = [...new Set(mine.map((t) => monthKey(t.date)))].sort().map((mo) => [mo, sum(mine.filter((t) => monthKey(t.date) === mo), signedAmount)]);
       return [
-        h('div', { class: 'bar noprint' }, backBtn(fin)),
+        h('div', { class: 'bar noprint' }, backBtn(fin), profileBtn(fin.memberId)),
         head(`Giving report — ${m?.name ?? ''}`, h('div', {}, r.label)),
         h('div', { class: 'rep-person noprint' }, avatar(m?.name ?? '?', m?.photo, 52), h('div', {}, h('h3', {}, m?.name ?? 'Member'), h('span', { class: 'hint' }, [m?.phone, r.label].filter(Boolean).join(' · ')))),
         statGrid([[money(total), 'Given in this period'], [String(mine.length), mine.length === 1 ? 'Entry' : 'Entries'], ...byType.slice(0, 2).map(([ty, v]) => [money(v), ty[0].toUpperCase() + ty.slice(1)])]),
@@ -213,7 +217,7 @@ export async function reportsView({ repo, user, ministries, members }) {
       const rate = regs.length ? Math.round((came / regs.length) * 100) : null;
       const PILL = { present: 'good', late: 'warn', excused: '', absent: 'bad' };
       return [
-        h('div', { class: 'bar noprint' }, backBtn(att)),
+        h('div', { class: 'bar noprint' }, backBtn(att), profileBtn(att.memberId)),
         head(`Attendance report — ${m?.name ?? ''}`, h('div', {}, `${scopeLabel} · ${r.label}`)),
         h('div', { class: 'rep-person noprint' }, avatar(m?.name ?? '?', m?.photo, 52), h('div', {}, h('h3', {}, m?.name ?? 'Member'), h('span', { class: 'hint' }, [scopeLabel, r.label].join(' · ')))),
         statGrid([[rate == null ? '—' : `${rate}%`, 'Came'], [String(count('present')), 'On time'], [String(count('late')), 'Late'], [String(count('excused')), 'Excused'], [String(count('absent')), 'Absent']]),
