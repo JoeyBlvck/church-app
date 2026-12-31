@@ -1,8 +1,9 @@
 import { h, ministryChoices, field, val, opts, byName, sum, money, today, fmtDate, monthKey, modal, confirmDialog, toast, download, toCsv, empty, barChart, signedAmount, pdfHeader, dateKey, printPage, nice, niceOpts, memberChoices, amountLooksRight } from '../ui.js';
 import { icon } from '../icons.js';
 import { givingRegister } from './giving.js';
+import { offertoryPage } from './offertory.js';
 
-export const TYPES = ['tithe', 'offering', 'welfare', 'pledge payment', 'donation', 'expense'];
+export const TYPES = ['tithe', 'offering', 'appeal', 'welfare', 'pledge payment', 'donation', 'expense'];
 export const METHODS = ['cash', 'mobile money', 'bank', 'cheque', 'card'];
 export const ACCOUNT_TYPES = ['bank', 'mobile money', 'cash', 'other'];
 
@@ -26,7 +27,7 @@ export function financeTabsFor(user, cs) {
   const isLeader = user.role === 'leader', canManage = ['owner', 'admin', 'treasurer'].includes(user.role);
   return [
     { key: 'transactions', label: isLeader ? 'Ministry finance' : 'Income & expenses' },
-    ...(canManage ? [{ key: 'tithes', label: 'Tithes' }, ...givingTabsOf(cs).map((g) => ({ key: `giving:${g.type}`, label: g.name }))] : []),
+    ...(canManage ? [{ key: 'tithes', label: 'Tithes' }, { key: 'offertory', label: 'Offertory' }, { key: 'appeal', label: 'Appeal' }, ...givingTabsOf(cs).map((g) => ({ key: `giving:${g.type}`, label: g.name }))] : []),
     ...(isLeader ? [] : [{ key: 'pledges', label: 'Pledges' }]),
     ...(canManage ? [{ key: 'accounts', label: 'Accounts & Funds' }] : []),
   ];
@@ -38,8 +39,11 @@ export function financeTabsFor(user, cs) {
 // original on record, linked, for an audit trail. Exported so ministries.js's own inline finance
 // panel (record/correct/reverse a transaction without leaving the ministry) can post a reversal
 // with the exact same semantics, rather than re-deriving them.
+// A reversal keeps the account, fund and service of the entry it cancels, so the Cash box, the Building
+// Fund and the Offertory page all net back to what they were, not just the church-wide totals.
 export const post = (repo, user, t, extra) => repo.save('transactions', { type: t.type, amount: t.amount, method: t.method, memberId: t.memberId,
-  ministryId: t.ministryId, pledgeId: t.pledgeId, date: today(), at: Date.now(), recordedBy: user.name, ...extra });
+  ministryId: t.ministryId, pledgeId: t.pledgeId, accountId: t.accountId, fundId: t.fundId, service: t.service,
+  date: today(), at: Date.now(), recordedBy: user.name, ...extra });
 
 export async function financeView({ repo, user, ministries, members, rerender, go, initialMinistryId = '' }) {
   const isLeader = user.role === 'leader';
@@ -48,8 +52,8 @@ export async function financeView({ repo, user, ministries, members, rerender, g
   // their own ministry's transactions below, but never sees the accounts/funds list itself, same
   // as leaders never see pledges (see permissions.js).
   const canManageFinance = ['owner', 'admin', 'treasurer'].includes(user.role);
-  const [tx, pledges, accounts, funds, churchName, settingsList] = await Promise.all([repo.list('transactions'), isLeader ? [] : repo.list('pledges'),
-    canManageFinance ? repo.list('accounts') : [], canManageFinance ? repo.list('funds') : [], repo.churchName(), repo.list('settings')]);
+  const [tx, pledges, accounts, funds, churchName, settingsList, services] = await Promise.all([repo.list('transactions'), isLeader ? [] : repo.list('pledges'),
+    canManageFinance ? repo.list('accounts') : [], canManageFinance ? repo.list('funds') : [], repo.churchName(), repo.list('settings'), repo.list('services').catch(() => [])]);
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const allTypes = typesFor(cs), givingTabs = givingTabsOf(cs);
   const canAddTabs = ['owner', 'admin'].includes(user.role); // tabs live in the church settings
@@ -75,6 +79,10 @@ export async function financeView({ repo, user, ministries, members, rerender, g
     const memberSel = h('select', { name: 'memberId', disabled: voided }, h('option', { value: '' }, '— none —'), opts(memberChoices(members), t.memberId));
     const pledgeSel = h('select', { name: 'pledgeId', disabled: voided });
     const pledgeBox = field('Towards pledge', pledgeSel);
+    // An offering can say which service it was taken at (it then shows under that service on the Offertory page).
+    const svcNames = [...new Set([...services.filter((x) => x.kind === 'special').map((x) => x.name), ...services.filter((x) => x.kind !== 'special' && x.active !== false).map((x) => x.name), 'Sunday service'])];
+    const serviceBox = field('Service (optional)', h('input', { name: 'service', value: t.service ?? '', list: 'tx-services', placeholder: 'e.g. Sunday service', autocomplete: 'off', disabled: voided }),
+      h('datalist', { id: 'tx-services' }, svcNames.map((n) => h('option', { value: n }))));
     const typeSel = h('select', { name: 'type', disabled: voided }, opts(niceOpts([...new Set([...allTypes, t.type ?? 'tithe'])]), t.type ?? 'tithe'));
     // Which account it landed in / which fund it's designated for — both optional, and only
     // offered to whoever can actually see the Accounts & Funds tab (see canManageFinance above);
@@ -88,14 +96,15 @@ export async function financeView({ repo, user, ministries, members, rerender, g
       pledgeSel.replaceChildren(h('option', { value: '' }, '— none —'), ...opts(mine.map((p) => [p.id, `${p.title} (${money(p.amount)})`]), t.pledgeId));
       pledgeBox.hidden = !(typeSel.value === 'pledge payment' && mine.length);
     };
-    memberSel.onchange = typeSel.onchange = syncPledges;
+    const showService = () => { serviceBox.hidden = typeSel.value !== 'offering'; };
+    memberSel.onchange = syncPledges; typeSel.onchange = () => { syncPledges(); showService(); }; showService();
     const f = h('form', { onsubmit: async (e) => {
       e.preventDefault();
       const amount = Number(val(f, 'amount'));
       if (!(amount > 0)) return toast('Enter an amount above zero.', 'err'); if (!(await amountLooksRight(amount))) return;
       const payload = { date: val(f, 'date'), type: val(f, 'type'), amount, method: val(f, 'method'), memberId: val(f, 'memberId') || undefined,
         ministryId: val(f, 'ministryId') || undefined, pledgeId: (!pledgeBox.hidden && val(f, 'pledgeId')) || undefined, note: val(f, 'note'),
-        accountId: (canManageFinance && val(f, 'accountId')) || undefined, fundId: (canManageFinance && val(f, 'fundId')) || undefined };
+        accountId: (canManageFinance && val(f, 'accountId')) || undefined, fundId: (canManageFinance && val(f, 'fundId')) || undefined , service: (val(f, 'type') === 'offering' && val(f, 'service').replace(/\s+/g, ' ').trim()) || undefined };
       if (t.id) {
         // Ledger is append-only: reverse the original, then post the edited values as a new entry.
         await post(repo, user, t, { reverses: t.id, note: `Correction — reverses entry from ${fmtDate(t.date)}` });
@@ -112,7 +121,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
         field('Amount', h('input', { name: 'amount', type: 'number', step: '0.01', min: '0.01', required: true, value: t.amount ?? '', inputmode: 'decimal', disabled: voided })),
         field('Method', h('select', { name: 'method', disabled: voided }, opts(niceOpts([...new Set([...METHODS, ...(t.method ? [t.method] : [])])]), t.method))), field('Member (optional)', memberSel),
         field('Ministry', h('select', { name: 'ministryId', disabled: voided }, !isLeader && h('option', { value: '' }, 'Church-wide'), opts(ministryChoices(ministries), t.ministryId))),
-        pledgeBox, accountBox, fundBox, field('Note / reference', h('input', { name: 'note', value: t.note ?? '', placeholder: 'e.g. MoMo ref', disabled: voided }))),
+        pledgeBox, accountBox, fundBox, serviceBox, field('Note / reference', h('input', { name: 'note', value: t.note ?? '', placeholder: 'e.g. MoMo ref', disabled: voided }))),
       h('p', { class: 'actions' },
         !voided && h('button', { class: 'btn' }, t.id ? 'Post correction' : 'Record'),
         t.id && !voided && INCOME(t) && h('button', { type: 'button', class: 'btn ghost', onclick: () => { dlg.close(); receipt(t); } }, icon('print', { size: 15 }), 'Receipt'),
@@ -214,7 +223,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
   // ---------- body ----------
   const body = h('div');
   const filtered = () => tx.filter((t) => t.date >= state.from && t.date <= state.to && (!state.type || t.type === state.type) && (!state.ministry || t.ministryId === state.ministry)
-    && (!state.q || `${memName[t.memberId] ?? ''} ${t.note ?? ''}`.toLowerCase().includes(state.q)));
+    && (!state.q || `${memName[t.memberId] ?? ''} ${t.note ?? ''} ${t.service ?? ''}`.toLowerCase().includes(state.q)));
 
   // A reversal carries the same `type` as what it reverses, so it nets out of the same
   // income/expense bucket instead of showing up as a mismatched entry in the other one.
@@ -266,7 +275,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
             return h('tr', { class: 'click', onclick: () => txForm(t) },
               h('td', {}, fmtDate(t.date)), h('td', {}, h('span', { class: `pill ${t.type === 'expense' ? 'bad' : ''}` }, nice(t.type)), t.reverses ? h('span', { class: 'pill', title: 'Reversal' }, 'reversal') : reversalOf[t.id] ? h('span', { class: 'pill bad', title: 'A reversal was posted for this entry' }, 'voided') : null),
               h('td', { class: (t.type === 'expense' ? 'neg' : '') + (settled ? ' voided' : '') }, (t.type === 'expense' ? '−' : '') + money(t.amount)),
-              h('td', {}, nice(t.method), (accName[t.accountId] || fundName[t.fundId]) && h('div', { class: 'hint' }, [accName[t.accountId], fundName[t.fundId]].filter(Boolean).join(' · '))),
+              h('td', {}, nice(t.method), (accName[t.accountId] || fundName[t.fundId] || t.service) && h('div', { class: 'hint' }, [t.service, accName[t.accountId], fundName[t.fundId]].filter(Boolean).join(' · '))),
               h('td', {}, memName[t.memberId] ?? ''), h('td', {}, mName[t.ministryId] ?? 'Church-wide')); }))) : empty('Nothing recorded for these filters.'),
         rows.length > shown.length && h('p', { class: 'list-more' }, h('span', { class: 'hint' }, `Showing ${shown.length} of ${rows.length}`),
           h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { state.limit += 50; drawTx(); } }, `Show ${Math.min(50, rows.length - shown.length)} more`)))));
@@ -281,7 +290,8 @@ export async function financeView({ repo, user, ministries, members, rerender, g
 
   // Tithes, and each giving type the church added, get a member-by-member register (views/giving.js).
   const openProfile = typeof go === 'function' ? async (id, label) => { (await import('./members.js')).showMemberProfile(id, { label, tab: 'finance' }); go('members'); } : null;
-  const registerTab = (type, label, removable) => () => body.replaceChildren(givingRegister({ repo, user, members, ministries, tx, accounts, type, label, rerender, openProfile,
+  // An appeal (and any tab the church adds) can be given towards a fund, e.g. an appeal for the Building Fund.
+  const registerTab = (type, label, removable) => () => body.replaceChildren(givingRegister({ repo, user, members, ministries, tx, accounts, funds: type === 'tithe' ? [] : funds, type, label, rerender, openProfile,
     onRemove: removable && canAddTabs ? async () => {
       if (!(await confirmDialog(`Remove the ${label} tab? Everything already recorded as ${label} stays in Income & expenses, statements and reports.`, 'Remove tab'))) return;
       await repo.save('settings', { ...cs, id: 'church', givingTabs: givingTabs.filter((g) => g.type !== type) }); financeTab = 'transactions'; toast(`${label} tab removed`); rerender();
@@ -291,7 +301,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
       e.preventDefault();
       const name = val(f, 'name').replace(/\s+/g, ' ').trim(), type = name.toLowerCase();
       if (!name) return;
-      if (['tithe', 'tithes', 'expense', 'expenses'].includes(type) || givingTabs.some((g) => g.type === type)) return toast(`There is already a ${name} tab.`, 'err');
+      if (['tithe', 'tithes', 'expense', 'expenses', 'offering', 'offerings', 'offertory', 'appeal', 'appeals'].includes(type) || givingTabs.some((g) => g.type === type)) return toast(`There is already a ${name} tab.`, 'err');
       try { await repo.save('settings', { ...cs, id: 'church', givingTabs: [...givingTabs, { name, type }] }); dlg.close(); financeTab = `giving:${type}`; toast(`${name} tab added`); rerender(); }
       catch (ex) { toast(ex.message, 'err'); }
     } },
@@ -304,7 +314,8 @@ export async function financeView({ repo, user, ministries, members, rerender, g
     f.elements.name.focus();
   };
   const TAB_LABEL = Object.fromEntries(financeTabsFor(user, cs).map((t) => [t.key, t.label]));
-  const TAB_DRAW = { transactions: drawTx, pledges: drawPledges, accounts: drawAccounts, tithes: registerTab('tithe', 'Tithe', false),
+  const TAB_DRAW = { transactions: drawTx, pledges: drawPledges, accounts: drawAccounts, tithes: registerTab('tithe', 'Tithe', false), appeal: registerTab('appeal', 'Appeal', false),
+    offertory: () => body.replaceChildren(offertoryPage({ repo, user, tx, accounts, services, rerender })),
     ...Object.fromEntries(givingTabs.map((g) => [`giving:${g.type}`, registerTab(g.type, g.name, true)])) };
   const tabKeys = financeTabsFor(user, cs).map((t) => t.key);
   if (!tabKeys.includes(financeTab)) financeTab = 'transactions'; // e.g. role changed since the tab was last set

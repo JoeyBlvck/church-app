@@ -1474,8 +1474,13 @@ button.acct-row:hover { background:var(--bg-base); }
 /* A pop-up made only for printing (a member's full details): never seen on screen. */
 @media screen { .backdrop.print-ghost { opacity:0 !important; pointer-events:none !important; animation:none !important; } }
 /* Hour : minutes AM/PM (ui.js timePicker). */
-.time-pick { display:flex; align-items:center; gap:6px; }
-.time-pick select { width:auto; min-width:72px; padding-right:28px; background-position:right 9px center; }
+/* Hour, minutes and AM/PM share their column and shrink to fit it, so a Starts and an Ends side by
+   side (programme and service forms) never run into each other or out of the window. */
+.row > * { min-width:0; }
+.time-pick { display:flex; align-items:center; gap:4px; min-width:0; max-width:100%; }
+.time-pick select { flex:1 1 0; width:auto; min-width:0; max-width:92px; padding-left:10px; padding-right:22px; background-position:right 6px center; }
+.time-pick select:last-of-type { flex:0 0 auto; min-width:62px; } /* AM / PM is never cut short */
+.time-colon { flex:none; }
 .time-colon { font-weight:700; color:var(--mute); }
 /* "No meeting day set — set it": a tag you can press, and the day boxes it opens, briefly highlighted. */
 button.profile-tag.tag-btn { font:inherit; font-size:11.5px; font-weight:650; color:#fff; cursor:pointer; background:rgba(255,255,255,.18); border:1px dashed rgba(255,255,255,.7); }
@@ -1548,3 +1553,37 @@ button.hint.warn-text.link-btn { text-align:left; text-decoration:underline; col
 .att-tag { margin-left:8px; font-size:11.5px; font-weight:600; color:var(--mute); }
 /* phone: the money totals on Tithes and giving tabs stay on one line */
 @media (max-width:760px) { .giving-stats .stat b { font-size:19px; white-space:nowrap; } }
+/* Finance -> Offertory: one line per way it was given (Cash / Mobile money / Bank), amount then account */
+.off-entry > b { display:block; font-size:15px; }
+.off-lines { display:grid; gap:10px; margin:6px 0 12px; }
+.off-line { display:grid; grid-template-columns:130px 170px auto 240px; justify-content:start; align-items:center; gap:10px; }
+.off-label { font-weight:650; }
+.off-line .amount-in { text-align:right; font-variant-numeric:tabular-nums; }
+.off-foot { display:flex; align-items:center; justify-content:flex-end; gap:16px; margin-top:6px; }
+.off-foot b { font-size:17px; font-variant-numeric:tabular-nums; }
+.off-done { margin-top:10px; }
+@media (max-width:760px) {
+  .off-line { grid-template-columns:1fr 1fr; gap:6px 10px; }
+  .off-label { grid-column:1 / -1; }
+  .off-into { display:none; }
+}
+/* Times of a programme / special week: one gathering, or several sessions (morning, evening) */
+.sessions-editor { display:grid; gap:8px; }
+.sessions-list { display:grid; gap:10px; }
+.session-row { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px 12px; align-items:end; }
+.session-row > * { min-width:0; }
+.sessions-list:not(.many) .session-name-wrap, .sessions-list:not(.many) .session-days-wrap, .sessions-list:not(.many) .session-remove { display:none; }
+.sessions-list.many .session-row { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas:'name name remove' 'start end end' 'days days days';
+  padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+.sessions-list.many .session-name-wrap { grid-area:name; }
+.sessions-list.many .session-row > div:nth-child(2) { grid-area:start; }
+.sessions-list.many .session-row > div:nth-child(3) { grid-area:end; }
+.sessions-list.many .session-days-wrap { grid-area:days; }
+.sessions-list.many .session-remove { grid-area:remove; }
+.session-days { display:flex; flex-wrap:wrap; gap:2px 12px; }
+.session-remove { align-self:end; margin-bottom:4px; }
+.sessions-foot { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+.sessions-foot .hint { flex:1 1 260px; }
+ul.session-late { margin:4px 0 0; padding-left:18px; }
+@media (max-width:520px) { .sessions-list.many .session-row { grid-template-areas:'name name remove' 'start start start' 'end end end' 'days days days'; } }
+

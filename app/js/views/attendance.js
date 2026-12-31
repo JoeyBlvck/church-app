@@ -2,7 +2,7 @@ import { h, ministryChoices, field, val, opts, byName, today, fmtDate, modal, co
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
 import { isXlsx, readXlsx } from '../xlsx.js';
-import { extractAttendanceEntries, planAttendanceImport, looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, attendanceTargetForDay, dayNameFor, DAY_NAMES, mergeArrivals, serviceStartFor, servicesOnDay, isActiveService, specialOn, isSpecialWeek } from '../importers.js';
+import { attendanceTargetsForDay, extractAttendanceEntries, planAttendanceImport, looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, attendanceTargetForDay, dayNameFor, DAY_NAMES, mergeArrivals, serviceStartFor, servicesOnDay, isActiveService, specialOn, isSpecialWeek, sessionsOn, sessionServiceName, sessionWindows } from '../importers.js';
 
 // Exported so ministries.js's own inline attendance panel (take/edit/delete a ministry's own
 // attendance without leaving the ministry) can offer the same service datalist.
@@ -49,8 +49,16 @@ export async function attendanceView({ repo, user, ministries, members, rerender
     // service) or, for a ministry, "<ministry> meeting", and the name follows the date and the ministry
     // as they change, until someone types a name of their own.
     const mById = Object.fromEntries(ministries.map((m) => [m.id, m]));
+    // A special week's day with sessions: the session going on now (today), else the day's first one.
+    const specialName = (date) => {
+      const sp = specialOn(date, servicesRaw); if (!sp) return null;
+      const ss = sessionsOn(date, sp); if (!ss.length) return sp.name;
+      const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+      const w = date === today() ? sessionWindows(ss).find((x) => nowMin >= x.from && nowMin < x.to) : null;
+      return sessionServiceName(sp, w?.session ?? ss[0]);
+    };
     const suggestName = (date, ministryId) => (ministryId && mById[ministryId] ? `${mById[ministryId].name} meeting`
-      : specialOn(date, servicesRaw)?.name ?? servicesOnDay(date, weekly)[0]?.name ?? (dayNameFor(date) === 'Sunday' ? 'Sunday service' : SERVICES[0]));
+      : specialName(date) ?? servicesOnDay(date, weekly)[0]?.name ?? (dayNameFor(date) === 'Sunday' ? 'Sunday service' : SERVICES[0]));
     let suggested = suggestName(rec.date ?? today(), rec.ministryId);
     const svc = h('input', { name: 'service', required: true, value: rec.service ?? suggested, list: 'svc-list' });
     let typedOwn = !!rec.id && rec.service !== suggested;
@@ -70,7 +78,7 @@ export async function attendanceView({ repo, user, ministries, members, rerender
       await repo.save('attendance', { ...rec, date: val(f, 'date'), service: val(f, 'service'), ministryId: val(f, 'ministryId') || undefined, presentIds, lateIds, excusedIds, extra: Number(val(f, 'extra')) || 0 });
       dlg.close(); toast('Attendance saved'); rerender();
     } },
-      h('datalist', { id: 'svc-list' }, [...new Set([...servicesRaw.filter(isSpecialWeek).map((s) => s.name), ...weekly.map((s) => s.name), ...SERVICES])].map((s) => h('option', { value: s }))),
+      h('datalist', { id: 'svc-list' }, [...new Set([...servicesRaw.filter(isSpecialWeek).flatMap((s) => (s.sessions?.length ? s.sessions.map((x) => sessionServiceName(s, x)) : [s.name])), ...weekly.map((s) => s.name), ...SERVICES])].map((s) => h('option', { value: s }))),
       h('div', { class: 'row' }, field('Date', h('input', { name: 'date', type: 'date', value: rec.date ?? today(), required: true })), field('Service / meeting', svc),
         field('For', ministrySel), field('Extra headcount', h('input', { name: 'extra', type: 'number', min: 0, value: rec.extra ?? 0 }), 'Visitors or children not on the register')),
       h('div', { class: 'filters' }, h('input', { type: 'search', placeholder: 'Find a member…', oninput: (e) => checklist.filter(e.target.value) }),
@@ -123,23 +131,33 @@ export async function attendanceView({ repo, user, ministries, members, rerender
       if (existing) await repo.save('members', { ...existing, deviceUserId });
     }
     let imported = 0, skipped = 0, lateCount = 0;
-    for (const { date, keys, first } of plan.days) {
+    for (const { date, keys, first, times } of plan.days) {
       // Sunday goes to the whole-church service; any other day is attributed to whichever
       // ministry meets that day (its own meetDays schedule) — a day with no ministry meeting
       // scheduled at all has nothing to attribute these check-ins to, so it's skipped rather
-      // than filed under some generic "Clock-in device" bucket (see importers.js).
-      const target = attendanceTargetForDay(date, ministries, { services: servicesRaw });
-      if (!target) { skipped++; continue; }
+      // than filed under some generic "Clock-in device" bucket (see importers.js). A special week's
+      // day with a morning and an evening session gets a register for each, every swipe counted
+      // for the session whose time it falls in.
+      const targets = attendanceTargetsForDay(date, ministries, { services: servicesRaw, serviceTimes: cs.serviceTimes });
+      if (!targets.length) { skipped++; continue; }
       imported++;
-      const arrivals = keys.map((k) => ({ id: idFor.get(k) ?? k, minutes: first?.[k] ?? null }));
-      const existing = recs.find((r) => r.date === date && r.service === target.service && (r.ministryId ?? undefined) === target.ministryId);
-      // The device only says who scanned and when -- lateness is the church's own rule (Settings ->
-      // Service times): a first scan after the day's start time plus the grace period is Late. With no
-      // start time set for that weekday everyone is simply Present, as before. Anyone already recorded
-      // keeps their status; device presence replaces a manual "excused".
-      const lists = mergeArrivals(existing, arrivals, { start: serviceStartFor(date, cs.serviceTimes, servicesRaw), graceMinutes: cs.lateGraceMinutes ?? 30 });
-      lateCount += lists.lateIds.length - (existing?.lateIds?.length ?? 0);
-      await repo.save('attendance', { ...existing, date, service: target.service, ministryId: target.ministryId, ...(target.serviceId && { serviceId: target.serviceId }), ...lists, extra: existing?.extra ?? 0 });
+      for (const target of targets) {
+        const arrivals = keys.map((k) => {
+          const id = idFor.get(k) ?? k;
+          if (targets.length === 1) return { id, minutes: first?.[k] ?? null };
+          const inWindow = (times?.[k] ?? []).filter((m) => m >= target.from && m < target.to);
+          return inWindow.length ? { id, minutes: Math.min(...inWindow) } : null;
+        }).filter(Boolean);
+        if (!arrivals.length) continue;
+        const existing = recs.find((r) => r.date === date && r.service === target.service && (r.ministryId ?? undefined) === target.ministryId);
+        // The device only says who scanned and when -- lateness is the church's own rule: a first scan
+        // after the start time plus the grace period is Late. With no start time everyone is Present.
+        // Anyone already recorded keeps their status; device presence replaces a manual "excused".
+        const lists = mergeArrivals(existing, arrivals, { start: target.start, graceMinutes: cs.lateGraceMinutes ?? 30 });
+        lateCount += lists.lateIds.length - (existing?.lateIds?.length ?? 0);
+        await repo.save('attendance', { ...existing, date, service: target.service, ministryId: target.ministryId, ...(target.serviceId && { serviceId: target.serviceId }),
+          ...(target.sessionKey && { sessionKey: target.sessionKey }), ...lists, extra: existing?.extra ?? 0 });
+      }
     }
     let msg = `${imported} day${imported === 1 ? '' : 's'} of attendance imported from the device log`;
     if (lateCount > 0) msg += `, ${lateCount} arrival${lateCount === 1 ? '' : 's'} marked late`;
@@ -161,7 +179,8 @@ export async function attendanceView({ repo, user, ministries, members, rerender
     const date = importDate.value || today();
     // The list goes on what the church held that day (a special week, the weekly service, Sunday service),
     // added to a register already taken for it, so the same day never ends up as two records.
-    const service = specialOn(date, servicesRaw)?.name ?? servicesOnDay(date, weekly)[0]?.name ?? (dayNameFor(date) === 'Sunday' ? 'Sunday service' : 'Attendance upload');
+    const spDay = specialOn(date, servicesRaw);
+    const service = (spDay && sessionServiceName(spDay, sessionsOn(date, spDay)[0])) ?? servicesOnDay(date, weekly)[0]?.name ?? (dayNameFor(date) === 'Sunday' ? 'Sunday service' : 'Attendance upload');
     const existing = recs.find((r) => r.date === date && !r.ministryId && r.service === service) ?? recs.find((r) => r.date === date && !r.ministryId && r.service === 'Attendance upload');
     // Someone already marked late stays late; someone marked excused who is on the list came after all.
     const lateIds = existing?.lateIds ?? [];

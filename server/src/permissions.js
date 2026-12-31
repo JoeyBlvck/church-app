@@ -22,7 +22,7 @@ const ACCESS = {
   owner: { read: 'all', write: 'all' },
   admin: { read: 'all', write: 'all' },
   treasurer: {
-    read: ['transactions', 'pledges', 'accounts', 'funds', 'members', 'households', 'ministries', 'programmes', 'registrations', 'settings'],
+    read: ['transactions', 'pledges', 'accounts', 'funds', 'members', 'households', 'ministries', 'programmes', 'registrations', 'settings', 'services'], // services: the Offertory page names each offering after its service
     write: ['transactions', 'pledges', 'accounts', 'funds'],
   },
   secretary: {

@@ -3,10 +3,11 @@
 // in the 'services' collection. Besides being the weekly timetable, they drive the clock-in device
 // (importers.js attendanceTargetForDay / serviceStartFor): a day's scans are counted for that day's
 // service, and its start time plus the grace period decides who is late.
-import { h, field, val, timePicker, badTimeRange, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
+import { h, field, val, timePicker, badTimeRange, dateKey, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
 import { icon } from '../icons.js';
+import { sessionsEditor, timesLabel } from '../sessions.js';
 import { rollYearlyProgrammes } from '../programme-link.js';
-import { DAY_NAMES, dayNameFor, isActiveService, isSpecialWeek, specialOn, specialDates } from '../importers.js';
+import { DAY_NAMES, dayNameFor, isActiveService, isSpecialWeek, specialOn, specialDates, sessionsOn, sessionServiceName } from '../importers.js';
 
 // The service open as its own page (null = the week's list). Home's "Today" strip opens one.
 let openServiceId = null;
@@ -28,7 +29,7 @@ const lastOccurrence = (day) => {
   for (let i = 0; i < 7; i++) { if (DAY_NAMES[d.getDay()] === day) return isoOf(d); d.setDate(d.getDate() - 1); }
   return today();
 };
-const timeRange = (s) => [s.start && fmtTime(s.start), s.end && fmtTime(s.end)].filter(Boolean).join(' – ');
+const timeRange = (s) => timesLabel(s); // "6:30 PM – 9:00 PM", or each session with its time
 
 // Before this tab existed, Settings kept one start time per weekday. Those become services the first
 // time an owner/admin opens this tab, so nothing set up before is lost (only once, and only when the
@@ -107,7 +108,8 @@ export async function servicesView(args) {
   };
 
   // ---- take / edit a register for one service ----
-  const takeForm = (s, rec = {}) => {
+  const takeForm = (s, rec = {}, session = null) => {
+    const regName = s.kind === 'special' ? sessionServiceName(s, session) : s.name; // "Easter Convention · Morning session"
     const checklist = attendanceChecklist(roster, rec);
     const counter = h('span', { class: 'hint' });
     const recount = () => { const c = checklist.counts(); counter.textContent = `${c.present} present · ${c.late} late · ${c.excused} excused`; };
@@ -125,9 +127,9 @@ export async function servicesView(args) {
       e.preventDefault();
       const date = val(f, 'date');
       // One register per service per day: taking it again for the same date updates that one.
-      const existing = rec.id ? rec : recordsOf(s).find((r) => r.date === date);
+      const existing = rec.id ? rec : recordsOf(s).find((r) => r.date === date && (s.kind !== 'special' || r.service === regName));
       const { presentIds, lateIds, excusedIds } = checklist.result();
-      await repo.save('attendance', { ...existing, date, service: s.name, serviceId: s.id, ministryId: undefined, presentIds, lateIds, excusedIds, extra: Number(val(f, 'extra')) || 0 });
+      await repo.save('attendance', { ...existing, date, service: existing?.service ?? regName, serviceId: s.id, ...(session?.key && { sessionKey: session.key }), ministryId: undefined, presentIds, lateIds, excusedIds, extra: Number(val(f, 'extra')) || 0 });
       dlg.close(); toast('Attendance saved'); rerender();
     } },
       h('div', { class: 'row' }, field('Date', dateIn, dayWarn),
@@ -137,23 +139,34 @@ export async function servicesView(args) {
         h('button', { type: 'button', class: 'btn ghost sm', onclick: checklist.clear }, 'Clear'), counter),
       roster.length ? checklist.el : empty('Add members first to tick them present — or just enter a headcount.'),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, rec.id ? 'Save changes' : 'Save attendance')));
-    const dlg = modal(`${s.name} — ${rec.id ? 'edit attendance' : 'take attendance'}`, f, { wide: true }); recount();
+    const dlg = modal(`${rec.service ?? regName} — ${rec.id ? 'edit attendance' : 'take attendance'}`, f, { wide: true }); recount();
   };
 
   // ---- special weeks: add / edit ----
   const specialForm = (sp = { kind: 'special' }) => {
     const dayBoxes = DAY_NAMES.map((d) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'days', value: d, checked: !sp.days?.length || sp.days.includes(d) }), ' ', d.slice(0, 3)));
-    const f = h('form', { onsubmit: async (e) => {
+    // Its times: one gathering, or a morning and an evening session (each with its own days).
+    const heldDays = () => {
+      const ticked = [...dayBoxes].map((l) => l.querySelector('input')).filter((x) => x.checked).map((x) => x.value);
+      const from = f?.elements.from.value, to = f?.elements.to.value;
+      if (!from || !to || to < from) return ticked;
+      const inRange = new Set(); for (let d = new Date(`${from}T00:00:00`); dateKey(d) <= to && inRange.size < 7; d.setDate(d.getDate() + 1)) inRange.add(DAY_NAMES[d.getDay()]);
+      return DAY_NAMES.filter((d) => inRange.has(d) && ticked.includes(d));
+    };
+    let f = null;
+    const times = sessionsEditor({ start: sp.start, end: sp.end, sessions: sp.sessions, dayChoices: (sp.days?.length ? sp.days : DAY_NAMES), graceMinutes: grace });
+    f = h('form', { onsubmit: async (e) => {
       e.preventDefault();
       const from = val(f, 'from'), to = val(f, 'to');
       if (to < from) return toast('The last day must be on or after the first day.', 'err');
       if ((new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86_400_000 > 60) return toast('A special week can run for at most two months.', 'err');
       const days = [...f.querySelectorAll('input[name=days]:checked')].map((x) => x.value);
       if (!days.length) return toast('Tick at least one day.', 'err');
+      const t = times.read();
+      if (t.error) return toast(t.error, 'err');
       const rec = { ...sp, kind: 'special', name: val(f, 'name'), from, to, days: days.length === 7 ? undefined : days,
-        start: val(f, 'start') || undefined, end: val(f, 'end') || undefined, place: val(f, 'place') || undefined, leader: val(f, 'leader') || undefined,
+        start: t.start, end: t.end, sessions: t.sessions, place: val(f, 'place') || undefined, leader: val(f, 'leader') || undefined,
         description: val(f, 'description') || undefined, active: f.elements.active.checked };
-      if (badTimeRange(rec.start, rec.end)) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
       try { const id = await repo.save('services', rec); dlg.close(); toast(sp.id ? 'Special week updated' : `${rec.name} added`); openServiceId = id; window.scrollTo(0, 0); rerender(); }
       catch (ex) { toast(ex.message, 'err'); }
     } },
@@ -163,11 +176,10 @@ export async function servicesView(args) {
         field('Name *', h('input', { name: 'name', required: true, value: sp.name ?? '', placeholder: 'e.g. Revival Week 2027', autocomplete: 'off' })),
         field('First day *', h('input', { name: 'from', type: 'date', required: true, value: sp.from ?? todayIso })),
         field('Last day *', h('input', { name: 'to', type: 'date', required: true, value: sp.to ?? '' })),
-        field('Starts', timePicker('start', sp.start), `Clock-in: arriving more than ${grace} minutes after this is late.`),
-        field('Ends', timePicker('end', sp.end)),
         field('Place', h('input', { name: 'place', value: sp.place ?? '', placeholder: 'e.g. Church auditorium' })),
         field('Speaker / led by', h('input', { name: 'leader', value: sp.leader ?? '', placeholder: 'e.g. Rev. Dr. Asante' }))),
       field('Held on', h('div', { class: 'day-checks' }, dayBoxes), 'Untick days with no session (e.g. a revival on weekday evenings only).'),
+      field('Times', times.el),
       field('About it', h('textarea', { name: 'description', rows: 2, placeholder: 'Theme, guest speakers…' }, sp.description ?? '')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'active', checked: sp.active !== false }), ' Going ahead (untick if it is cancelled: the usual services then carry on)'),
       h('p', { class: 'actions' },
@@ -180,17 +192,21 @@ export async function servicesView(args) {
         } }, icon('trash', { size: 14 }), 'Delete'),
         h('button', { class: 'btn' }, sp.id ? 'Save changes' : 'Add special week')));
     const dlg = modal(sp.id ? `Edit ${sp.name}` : 'Add a special week', f, { wide: true });
+    const redays = () => times.setDayChoices(heldDays());
+    dayBoxes.forEach((l) => l.querySelector('input').addEventListener('change', redays)); f.elements.from.addEventListener('change', redays); f.elements.to.addEventListener('change', redays); redays();
     f.elements.name.focus();
   };
 
   // ---- a special week's own page: one row per session day ----
   const specialPage = (sp) => {
     const recs = recordsOf(sp);
-    const byDate = new Map(recs.map((r) => [r.date, r]));
-    const dates = specialDates(sp);
-    const held = dates.filter((d) => byDate.has(d));
-    const total = held.reduce((n, d) => n + attendanceCount(byDate.get(d)), 0);
-    const best = held.reduce((b, d) => (!b || attendanceCount(byDate.get(d)) > attendanceCount(byDate.get(b)) ? d : b), null);
+    // One row per session per day (a day with a morning and an evening session has two).
+    const slots = specialDates(sp).flatMap((d) => sessionsOn(d, sp).map((x) => ({ date: d, session: x, name: sessionServiceName(sp, x) })));
+    const recOf = (slot) => recs.find((r) => r.date === slot.date && (r.service === slot.name || (!sp.sessions?.length && !r.sessionKey)));
+    const heldSlots = slots.filter((x) => recOf(x));
+    const total = heldSlots.reduce((n, x) => n + attendanceCount(recOf(x)), 0);
+    const bestSlot = heldSlots.reduce((b, x) => (!b || attendanceCount(recOf(x)) > attendanceCount(recOf(b)) ? x : b), null);
+    const dates = slots, held = heldSlots, byDate = { get: (x) => recOf(x) }, best = bestSlot;
     const late = lateBy(sp);
     const hero = h('div', { class: 'profile-hero ministry-page-hero special-hero' },
       h('div', { class: 'profile-photo ministry-hero-logo' }, icon('trophy', { size: 34 })),
@@ -202,16 +218,17 @@ export async function servicesView(args) {
         [`${held.length} of ${dates.length}`, 'Sessions held'],
         [String(total), 'Total attendance'],
         [held.length ? String(Math.round(total / held.length)) : '—', 'Average per session'],
-        [best ? `${attendanceCount(byDate.get(best))}` : '—', best ? `Best: ${fmtShort(best)}` : 'Best session'],
+        [best ? `${attendanceCount(byDate.get(best))}` : '—', best ? `Best: ${fmtShort(best.date)}${best.session.name ? ` ${best.session.name.replace(/ session$/i, '')}` : ''}` : 'Best session'],
       ].map(([v, l]) => h('div', { class: 'profile-stat' }, h('b', {}, v), h('span', {}, l)))),
       canManage && h('div', { class: 'profile-actions' }, h('button', { class: 'btn hero-btn', onclick: () => specialForm(sp) }, icon('edit', { size: 14 }), 'Edit')));
-    const sessions = h('table', {}, h('thead', {}, h('tr', {}, ['Day', 'Present', 'Late', 'Total', ''].map((t) => h('th', {}, t)))),
-      h('tbody', {}, dates.map((d) => {
-        const r = byDate.get(d), future = d > todayIso;
+    const sessions = h('table', {}, h('thead', {}, h('tr', {}, ['Day', ...(sp.sessions?.length ? ['Session'] : []), 'Present', 'Late', 'Total', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, slots.map((x) => {
+        const d = x.date, r = recOf(x), future = d > todayIso;
         return h('tr', { class: d === todayIso ? 'today-row' : '' },
           h('td', {}, h('b', {}, fmtShort(d)), d === todayIso && h('span', { class: 'pill' }, 'Today')),
+          sp.sessions?.length > 0 && h('td', {}, x.session.name, h('span', { class: 'hint' }, ` · ${fmtTime(x.session.start)}`)),
           h('td', {}, r ? r.presentIds?.length ?? 0 : '—'), h('td', {}, r ? r.lateIds?.length ?? 0 : '—'), h('td', {}, r ? h('b', {}, attendanceCount(r)) : '—'),
-          h('td', { class: 'num' }, future ? h('span', { class: 'hint' }, 'Coming') : h('button', { type: 'button', class: 'btn ghost sm', onclick: () => takeForm(sp, r ?? { date: d }) }, r ? 'Open' : 'Take attendance')));
+          h('td', { class: 'num' }, future ? h('span', { class: 'hint' }, 'Coming') : h('button', { type: 'button', class: 'btn ghost sm', onclick: () => takeForm(sp, r ?? { date: d }, x.session) }, r ? 'Open' : 'Take attendance')));
       })));
     return h('div', { class: 'ministry-page' },
       h('div', { class: 'bar' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { openServiceId = null; rerender(); } }, icon('chevronLeft', { size: 15 }), 'All services')),
@@ -223,7 +240,8 @@ export async function servicesView(args) {
           sp.active === false ? h('p', { class: 'hint' }, 'Cancelled: the usual services carry on as normal.')
             : h('div', {},
               h('p', {}, `From ${fmtShort(sp.from)} to ${fmtShort(sp.to)}, scans ${sp.days?.length ? `on ${daysLabel(sp)}` : 'every day'} count for ${sp.name} instead of the usual services and meetings.`),
-              late ? h('p', {}, 'First scan after ', h('b', {}, late), ` (start ${fmtTime(sp.start)} + ${grace} min grace) is `, h('b', {}, 'late'), '.')
+              sp.sessions?.length ? h('div', {}, h('p', {}, 'Each scan counts for the session it falls in:'), h('ul', { class: 'session-late' }, sp.sessions.map((x) => h('li', {}, h('b', {}, x.name), ` ${fmtTime(x.start)}${x.days?.length ? ` (${x.days.map((y) => y.slice(0, 3)).join(', ')})` : ''}: late after `, h('b', {}, lateBy(x)), '.'))))
+              : late ? h('p', {}, 'First scan after ', h('b', {}, late), ` (start ${fmtTime(sp.start)} + ${grace} min grace) is `, h('b', {}, 'late'), '.')
                 : h('p', { class: 'hint' }, 'No start time set, so nobody is marked late. Press Edit to add one.')))));
   };
 

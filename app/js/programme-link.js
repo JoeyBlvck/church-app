@@ -22,7 +22,7 @@ export async function linkProgrammeSession(repo, p, services) {
   // A yearly programme whose linked week was last year's gets a new one, so last year's register stays with it.
   const fresh = !linked || (p.recurring && (linked.to ?? '') < from && (linked.from ?? '').slice(0, 4) !== from.slice(0, 4));
   const rec = { ...(fresh ? {} : linked), kind: 'special', name: p.name, from, to: addDays(from, sessionDaysOf(p) - 1), days: undefined,
-    start: p.start || undefined, end: p.end || undefined, place: p.location || undefined, description: p.notes || undefined,
+    start: p.start || undefined, end: p.end || undefined, sessions: p.sessions?.length ? p.sessions : undefined, place: p.location || undefined, description: p.notes || undefined,
     active: true, programmeId: p.id };
   const id = await repo.save('services', rec);
   return { ...p, serviceId: rec.id ?? id };

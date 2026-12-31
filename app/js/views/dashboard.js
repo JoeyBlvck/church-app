@@ -5,7 +5,7 @@ import { rollYearlyProgrammes } from '../programme-link.js';
 import { STATUSES, showMembersFiltered } from './members.js';
 import { showMinistriesWithoutMeetingDay } from './ministries.js';
 import { openServicePage } from './services.js';
-import { DAY_NAMES, parseClockMinutes, serviceStartFor, servicesOnDay, isActiveService, specialOn } from '../importers.js';
+import { DAY_NAMES, parseClockMinutes, serviceStartFor, servicesOnDay, isActiveService, specialOn, sessionsOn, sessionServiceName } from '../importers.js';
 import { isLocalEdition } from '../config.js';
 
 // Home's giving chart: which month it shows (0 = this month, -1 = last month…) and whether it shows the
@@ -99,7 +99,8 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     // A special week (Revival Week…) on that day takes the place of the usual services and meetings.
     const special = specialOn(key, allServices);
     if (special) {
-      items.push({ name: special.name, time: special.start || null, ministryId: undefined, serviceId: special.id, tab: 'services' });
+      // one item per session (Morning session, Evening session), or the special week itself
+      for (const x of sessionsOn(key, special)) items.push({ name: sessionServiceName(special, x), time: x.start || null, ministryId: undefined, serviceId: special.id, tab: 'services' });
       // A programme that takes attendance IS this special week (its sessions), so it isn't listed a second time.
       for (const p of programmesRaw) if (dateKey(nextOccurrence(p.date, p.recurring)) === key && special.programmeId !== p.id) items.push({ name: p.name, time: null, programme: true, tab: 'programmes' });
       return items.sort((a, b) => (timeOf(a.time) ?? 9999) - (timeOf(b.time) ?? 9999));

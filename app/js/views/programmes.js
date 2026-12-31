@@ -3,7 +3,9 @@
 // dashboard shows whichever of these fall within the next two weeks, with a countdown.
 import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage, memberChoices } from '../ui.js';
 import { icon } from '../icons.js';
-import { timePicker, fmtTime, badTimeRange } from '../ui.js';
+import { fmtTime } from '../ui.js';
+import { sessionsEditor, timesLabel } from '../sessions.js';
+import { DAY_NAMES } from '../importers.js';
 import { linkProgrammeSession, rollYearlyProgrammes, sessionDaysOf } from '../programme-link.js';
 
 const REG_STATUSES = ['registered', 'attended', 'cancelled'];
@@ -149,7 +151,7 @@ export async function programmesView({ repo, user, members, rerender, go }) {
         h('div', { class: 'actions' }, actions)),
       p.notes && h('p', {}, p.notes),
       p.takeAttendance && h('div', { class: 'prog-takes' }, icon('clock', { size: 15 }),
-        h('span', {}, `Takes attendance${p.start ? ` from ${fmtTime(p.start)}` : ''}${sessionDaysOf(p) > 1 ? ` for ${sessionDaysOf(p)} days` : ''}: clock-in on ${sessionDaysOf(p) > 1 ? 'those days' : 'that day'} counts for it.`),
+        h('span', {}, `Takes attendance${p.sessions?.length ? `: ${timesLabel(p)}` : p.start ? ` from ${fmtTime(p.start)}` : ''}${sessionDaysOf(p) > 1 ? `, for ${sessionDaysOf(p)} days` : ''}. Clock-in on ${sessionDaysOf(p) > 1 ? 'those days' : 'that day'} counts for it.`),
         p.serviceId && go && h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => { const s = await import('./services.js'); s.openServicePage(p.serviceId); go('services'); } }, 'See its attendance')),
       counts, regList].filter(Boolean));
   };
@@ -190,14 +192,18 @@ export async function programmesView({ repo, user, members, rerender, go }) {
       h('button', { class: 'btn ghost sm', disabled: withOcc.length === 0, title: 'Edit the chosen programme', onclick: () => { const p = withOcc.find((x) => x.id === selectedProgrammeId); if (p) editForm(p); else toast('Choose a programme first.', 'err'); } }, icon('edit', { size: 14 }), 'Edit')));
 
   const editForm = (p = {}) => {
+    // The weekdays its days fall on (a Friday to Monday convention: Fri, Sat, Sun, Mon), for the sessions' "Held on".
+    const weekdaysOf = (date, n) => { if (!date) return []; const out = []; for (let i = 0; i < Math.min(n, 7); i++) { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() + i); out.push(DAY_NAMES[d.getDay()]); } return out; };
+    const times = sessionsEditor({ start: p.start, end: p.end, sessions: p.sessions, dayChoices: weekdaysOf(p.date, sessionDaysOf(p)), graceMinutes: grace });
     const dlg = modal(p.id ? 'Edit programme' : 'New programme', h('form', { onsubmit: async (e) => {
       e.preventDefault(); const f = e.target;
       const take = f.elements.takeAttendance.checked;
+      const t = take ? times.read() : { start: p.start, end: p.end, sessions: p.sessions };
+      if (t.error) return toast(t.error, 'err');
       const rec = { ...p, name: val(f, 'name'), date: val(f, 'date'), recurring: f.elements.recurring.checked,
         location: val(f, 'location'), notes: val(f, 'notes'), takeAttendance: take,
-        start: take ? val(f, 'start') || undefined : p.start, end: take ? val(f, 'end') || undefined : p.end,
+        start: t.start, end: t.end, sessions: t.sessions,
         sessionDays: take ? sessionDaysOf({ sessionDays: val(f, 'sessionDays') }) : p.sessionDays };
-      if (take && badTimeRange(rec.start, rec.end)) return toast(`It ends at ${fmtTime(rec.end)}, which is not after it starts (${fmtTime(rec.start)}). Check AM / PM.`, 'err');
       try {
         delete rec.occ; delete rec.days;
         const id = await repo.save('programmes', rec); rec.id = rec.id ?? id;
@@ -215,15 +221,16 @@ export async function programmesView({ repo, user, members, rerender, go }) {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'takeAttendance', checked: !!p.takeAttendance }), 'Take attendance and clock-in for this programme'),
       h('div', { class: 'prog-session' },
         h('p', { class: 'hint' }, 'Clock-in scans on its dates count for this programme instead of the usual service, and its start time decides who is late. It shows in Services under Special weeks.'),
-        h('div', { class: 'row' },
-          field('Starts', timePicker('start', p.start), `Arriving more than ${grace} minutes after this is late.`),
-          field('Ends', timePicker('end', p.end)),
-          field('Runs for (days)', h('input', { name: 'sessionDays', type: 'number', min: 1, max: 31, value: p.sessionDays ?? 1 }), 'e.g. 3 for a three-day convention'))),
+        h('div', { class: 'row' }, field('Runs for (days)', h('input', { name: 'sessionDays', type: 'number', min: 1, max: 31, value: p.sessionDays ?? 1 }), 'e.g. 4 for a Friday to Monday convention')),
+        times.el),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save'),
         p.id && h('button', { type: 'button', class: 'btn del', onclick: async () => {
-          if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await linkProgrammeSession(repo, { ...p, takeAttendance: false }, services); await repo.remove('programmes', p.id); selectedProgrammeId = null; dlg.close(); rerender(); } } }, icon('trash', { size: 15 }), 'Delete'))));
+          if (await confirmDialog(`Delete "${p.name}"? This can't be undone.`)) { await linkProgrammeSession(repo, { ...p, takeAttendance: false }, services); await repo.remove('programmes', p.id); selectedProgrammeId = null; dlg.close(); rerender(); } } }, icon('trash', { size: 15 }), 'Delete'))), { wide: true });
     const box = dlg.el?.querySelector('.prog-session'), tick = dlg.el?.querySelector('input[name=takeAttendance]');
     if (box && tick) { box.hidden = !tick.checked; tick.addEventListener('change', () => { box.hidden = !tick.checked; }); }
+    const form = dlg.el?.querySelector('form');
+    const redays = () => times.setDayChoices(weekdaysOf(form.elements.date.value, sessionDaysOf({ sessionDays: form.elements.sessionDays.value })));
+    form?.elements.date.addEventListener('change', redays); form?.elements.sessionDays.addEventListener('input', redays);
   };
 
   // Export CSV / PDF — the whole calendar (upcoming and past), each programme's own

@@ -13,7 +13,8 @@ const view = { mode: 'entry', date: null, method: 'cash', accountId: '', q: '', 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const two = (n) => String(n).padStart(2, '0');
 
-export function givingRegister({ repo, user, members, ministries, tx, accounts, type, label, rerender, onRemove, openProfile }) {
+export function givingRegister({ repo, user, members, ministries, tx, accounts, funds = [], type, label, rerender, onRemove, openProfile }) {
+  view.fundFor ??= {}; // the fund picked on each tab (an appeal for the Building Fund), kept per tab
   // A member's name opens their profile (with a button back here), when the app can do that.
   const tabName = label === 'Tithe' ? 'Tithes' : label;
   const nameOf = (m) => (openProfile ? h('button', { type: 'button', class: 'name-link', title: `Open ${m.name}'s profile`, onclick: (e) => { e.stopPropagation(); openProfile(m.id, tabName); } }, m.name) : h('b', {}, m.name));
@@ -85,7 +86,7 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
       try {
         for (const [key, amount] of entries) {
           await post(repo, user, { type, amount, method: view.method, memberId: key === '_unnamed' ? undefined : key },
-            { date: view.date, accountId: view.accountId || undefined, ...(key === '_unnamed' && { note: 'No name' }) });
+            { date: view.date, accountId: view.accountId || undefined, fundId: (funds.length && view.fundFor[type]) || undefined, ...(key === '_unnamed' && { note: 'No name' }) });
         }
         toast(`${entries.length} ${label.toLowerCase()} ${entries.length === 1 ? 'entry' : 'entries'} saved · ${money(entries.reduce((a, [, n]) => a + n, 0))}`);
         amounts.clear(); rerender();
@@ -99,6 +100,7 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
           field('Date', h('input', { type: 'date', value: view.date, max: today(), onchange: (e) => { if (e.target.value) { view.date = e.target.value; rerender(); } } })),
           field('Paid by', h('select', { onchange: (e) => { view.method = e.target.value; } }, opts(niceOpts(METHODS), view.method))),
           accounts.length > 0 && field('Into account', h('select', { onchange: (e) => { view.accountId = e.target.value; } }, h('option', { value: '' }, '— unassigned —'), opts(accounts.slice().sort(byName).map((a) => [a.id, a.name]), view.accountId))),
+          funds.length > 0 && field('For fund', h('select', { onchange: (e) => { view.fundFor[type] = e.target.value; } }, h('option', { value: '' }, '— none —'), opts(funds.slice().sort(byName).map((f) => [f.id, f.name]), view.fundFor[type] ?? ''))),
           field('Find', search),
           ministries.length > 1 && field('Ministry', h('select', { onchange: (e) => { view.ministry = e.target.value; drawRows(); } }, h('option', { value: '' }, 'All members'), opts(ministryChoices(ministries), view.ministry)))),
         h('div', { class: 'table-scroll' }, h('table', { class: 'giving-table' },

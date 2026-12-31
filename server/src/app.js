@@ -94,6 +94,7 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
     // just {id, name}, never a member's own data, and only for the two collections a donor
     // needs to pick from (which ministry, which designated fund).
     publicMinistries: db.prepare("SELECT data FROM records WHERE tenant_id = ? AND collection = 'ministries' AND deleted = 0"),
+    ministryTree: db.prepare("SELECT id, data FROM records WHERE tenant_id = ? AND collection = 'ministries' AND deleted = 0"),
     publicFunds: db.prepare("SELECT data FROM records WHERE tenant_id = ? AND collection = 'funds' AND deleted = 0"),
     insGivingIntent: db.prepare(`INSERT INTO giving_intents
       (id, tenant_id, amount, currency, purpose, ministry_id, fund_id, donor_name, donor_email, donor_phone, status, created_at)
@@ -137,10 +138,24 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
     updateUserProfile: db.prepare('UPDATE users SET name = ?, email = ?, photo = ? WHERE id = ?'),
   };
 
-  const toUser = (row) => ({
-    id: row.id, tenantId: row.tenant_id, email: row.email, name: row.name,
-    role: row.role, ministryIds: JSON.parse(row.ministry_ids), photo: row.photo ?? null,
-  });
+  // A ministry leader also leads that ministry's sub-ministries (the Women's Ministry leader sees Joy
+  // and YS2 too), and theirs in turn. Worked out on every request, so a sub-ministry added later is
+  // included straight away. The stored ministry_ids keep only what was picked for the login.
+  const withSubMinistries = (tenantId, ids) => {
+    if (!ids?.length) return ids ?? [];
+    const all = q.ministryTree.all(tenantId).map((r) => ({ ...JSON.parse(r.data), id: r.id }));
+    const out = new Set(ids);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const m of all) if (m.id && m.parentId && out.has(m.parentId) && !out.has(m.id)) { out.add(m.id); grew = true; }
+    }
+    return [...out];
+  };
+  const toUser = (row) => {
+    const ids = JSON.parse(row.ministry_ids);
+    return { id: row.id, tenantId: row.tenant_id, email: row.email, name: row.name,
+      role: row.role, ministryIds: row.role === 'leader' ? withSubMinistries(row.tenant_id, ids) : ids, photo: row.photo ?? null };
+  };
 
   class HttpError extends Error {
     constructor(status, message) { super(message); this.status = status; }
@@ -1098,7 +1113,11 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
           deleted: !!r.deleted, seq: r.seq });
       }
       const cursor = rows.length ? rows[rows.length - 1].seq : since;
-      return { changes, cursor, more: rows.length === limit };
+      // What this login is allowed to see. When it changes (a leader given another ministry, a
+      // sub-ministry added under theirs), the app downloads everything again, so records it was
+      // not allowed to see before are not missed.
+      const scope = u.role === 'leader' ? `leader:${[...u.ministryIds].sort().join(',')}` : u.role;
+      return { changes, cursor, more: rows.length === limit, scope };
     },
 
     'GET /me': (req) => { const u = auth(req); return { user: u, church: q.tenantById.get(u.tenantId)?.name }; },

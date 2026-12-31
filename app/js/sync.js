@@ -291,9 +291,23 @@ export function createRepo(store, { baseUrl, fetchImpl = globalThis.fetch, now =
       }
       // 2) pull
       let cursor = (await store.getMeta('cursor')) ?? 0;
-      let more = true, pulled = 0;
+      let more = true, pulled = 0, scopeChecked = false;
       while (more) {
-        const page = await http('GET', `/sync/pull?since=${cursor}`);
+        let page = await http('GET', `/sync/pull?since=${cursor}`);
+        // What this login may see changed (a leader now also has the sub-ministries under theirs, or
+        // was given another ministry): start again from the beginning, so the records that were
+        // never sent before come down too. Nothing waiting to be sent is lost: the push above ran
+        // first, and the local copy is only cleared when nothing is waiting.
+        if (!scopeChecked && page.scope) {
+          scopeChecked = true;
+          const had = await store.getMeta('scope');
+          if (had !== page.scope && cursor > 0) {
+            if (!(await store.dirty()).length) await store.wipeData();
+            cursor = 0;
+            page = await http('GET', `/sync/pull?since=0`);
+          }
+          await store.setMeta('scope', page.scope);
+        }
         for (const c of page.changes) {
           const local = await store.get(c.collection, c.id);
           if (local?.dirty) continue; // a pending local edit will be reconciled by its own push (ok or conflict)

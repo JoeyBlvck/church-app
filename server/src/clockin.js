@@ -14,7 +14,7 @@ import os from 'node:os';
 import { fetchAcsEvents, fetchEnrolledUsers, matchEventsToMembers } from './hikvision.js';
 import { ministryOf } from './permissions.js';
 // In the packaged app these two sit at local-server/app/js (scripts/prepare-offline.mjs copies them).
-import { attendanceTargetForDay, mergeArrivals, parseClockMinutes, serviceStartFor } from '../../app/js/importers.js';
+import { attendanceTargetsForDay, mergeArrivals, parseClockMinutes } from '../../app/js/importers.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 // The device wants a bare "YYYY-MM-DDTHH:mm:ss" in its own wall-clock time; the PC and the device are
@@ -139,24 +139,30 @@ export function createClockIn({ db, dataDir, fetchImpl = globalThis.fetch, now =
       db.exec('BEGIN');
       try {
         for (const [date, dayEvents] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
-          const target = attendanceTargetForDay(date, ministries, { sundayService: c.sundayService || 'Sunday service', services });
+          // One target on a normal day; on a special week's day with sessions (morning and evening), one
+          // per session, each scan counted for the session whose time it falls in.
+          const targets = attendanceTargetsForDay(date, ministries, { sundayService: c.sundayService || 'Sunday service', services, serviceTimes: cs.serviceTimes });
           const { presentIds, unmatched: um, arrivals } = matchEventsToMembers(dayEvents, members);
           um.forEach((x) => unmatched.add(x));
           if (!presentIds.length) continue;
-          if (!target) { skippedDays.add(date); continue; }             // no service/meeting that day
-          const { service, ministryId, serviceId } = target;
-          const existing = list(tid, 'attendance').find((a) => a.date === date && a.service === service && (a.ministryId ?? undefined) === ministryId);
-          const firsts = arrivals.map(({ id, times }) => {
-            const mins = times.map(parseClockMinutes).filter((n) => n != null);
-            return { id, minutes: mins.length ? Math.min(...mins) : null };
-          });
-          const lists = mergeArrivals(existing, firsts, { start: serviceStartFor(date, cs.serviceTimes, services), graceMinutes: cs.lateGraceMinutes ?? 30 });
-          const unchanged = existing && ['presentIds', 'lateIds', 'excusedIds'].every((k) => JSON.stringify(existing[k] ?? []) === JSON.stringify(lists[k]));
-          if (unchanged) continue;
-          const rec = { ...existing, id: existing?.id ?? randomUUID(), date, service, ministryId, ...(serviceId && { serviceId }), ...lists };
-          const { seq } = q.bump.get(tid);
-          q.upsert.run(tid, 'attendance', rec.id, JSON.stringify(rec), Date.now(), 0, seq, ministryOf('attendance', rec) ?? null);
-          recorded += presentIds.filter((id) => !(existing?.presentIds ?? []).includes(id) && !(existing?.lateIds ?? []).includes(id)).length;
+          if (!targets.length) { skippedDays.add(date); continue; }      // no service/meeting that day
+          for (const { service, ministryId, serviceId, sessionKey, start, from, to } of targets) {
+            const firsts = arrivals.map(({ id, times }) => {
+              const all = times.map(parseClockMinutes).filter((n) => n != null);
+              // A scan with no readable time can only be placed when the day has one target.
+              const mins = targets.length > 1 ? all.filter((n) => n >= from && n < to) : all;
+              return { id, minutes: mins.length ? Math.min(...mins) : null, here: targets.length === 1 || mins.length > 0 };
+            }).filter((x) => x.here);
+            if (!firsts.length) continue;
+            const existing = list(tid, 'attendance').find((a) => a.date === date && a.service === service && (a.ministryId ?? undefined) === ministryId);
+            const lists = mergeArrivals(existing, firsts, { start, graceMinutes: cs.lateGraceMinutes ?? 30 });
+            const unchanged = existing && ['presentIds', 'lateIds', 'excusedIds'].every((k) => JSON.stringify(existing[k] ?? []) === JSON.stringify(lists[k]));
+            if (unchanged) continue;
+            const rec = { ...existing, id: existing?.id ?? randomUUID(), date, service, ministryId, ...(serviceId && { serviceId }), ...(sessionKey && { sessionKey }), ...lists };
+            const { seq } = q.bump.get(tid);
+            q.upsert.run(tid, 'attendance', rec.id, JSON.stringify(rec), Date.now(), 0, seq, ministryOf('attendance', rec) ?? null);
+            recorded += firsts.filter(({ id }) => !(existing?.presentIds ?? []).includes(id) && !(existing?.lateIds ?? []).includes(id)).length;
+          }
         }
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }

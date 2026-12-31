@@ -184,7 +184,7 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
       h('h3', { class: 'rep-title' }, r.label),
       statGrid([[money(inc), 'Income'], [money(exp), 'Expenses'], [money(inc - exp), 'Net'], [String(new Set(income.filter((t) => t.memberId).map((t) => t.memberId)).size), 'Members who gave']]),
       h('div', { class: 'grid wide' },
-        h('div', { class: 'card' }, h('h4', {}, 'Income by type'), byType.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Type', 'Entries', 'Amount', 'Share'].map((x) => h('th', { class: x === 'Type' ? '' : 'num' }, x)))),
+        h('div', { class: 'card' }, h('h4', {}, 'Income by type'), byType.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Type', 'Entries', 'Amount', '% of income'].map((x) => h('th', { class: x === 'Type' ? '' : 'num' }, x)))),
           h('tbody', {}, byType.map(([ty, n, v]) => h('tr', {}, h('td', {}, nice(ty)), h('td', { class: 'num' }, n), h('td', { class: 'num' }, money(v)), h('td', { class: 'num' }, inc ? `${Math.round((v / inc) * 100)}%` : '—'))),
             h('tr', {}, h('td', {}, h('b', {}, 'Total income')), h('td', {}), h('td', { class: 'num' }, h('b', {}, money(inc))), h('td', {})))) : empty('No income in this period.')),
         h('div', { class: 'card' }, h('h4', {}, 'How it was paid'), methods.length ? h('table', {}, h('tbody', {}, methods.map(([mt, v]) => h('tr', {}, h('td', {}, nice(mt)), h('td', { class: 'num' }, money(v)))))) : empty('No income in this period.'))),

@@ -209,10 +209,29 @@ test('parseHikvisionLog strips the leading quote marks, converts M/D/YYYY dates,
     hikRow('Steven Baidoo', '17', '1/2/2025', '7:18:29', 'checkIn'),
   ];
   const entries = parseHikvisionLog(rows);
-  assert.deepEqual(entries, [
+  assert.deepEqual(entries.map(({ times, ...e }) => e), [
     { date: '2025-01-02', name: 'Philip Abebreseh', jobNo: '27', minutes: 7 * 60 + 8 + 4 / 60 }, // the earliest swipe is the arrival
     { date: '2025-01-02', name: 'Steven Baidoo', jobNo: '17', minutes: 7 * 60 + 18 + 29 / 60 },
   ]);
+  // every swipe of the day is kept as well, for a day with a morning and an evening session
+  assert.deepEqual(entries[0].times, [7 * 60 + 8 + 4 / 60, 17 * 60 + 31]);
+});
+
+test('a special week with a morning and an evening session splits a day\'s scans between them', async () => {
+  const { attendanceTargetsForDay, sessionsOn } = await import('../js/importers.js');
+  const easter = { id: 'ez', kind: 'special', name: 'Easter Convention', from: '2027-03-26', to: '2027-03-29', start: '09:00',
+    sessions: [{ key: 'm', name: 'Morning session', start: '09:00', end: '12:00', days: ['Saturday', 'Sunday', 'Monday'] }, { key: 'e', name: 'Evening session', start: '18:00', end: '21:00' }] };
+  // Friday: evening only
+  const fri = attendanceTargetsForDay('2027-03-26', [], { services: [easter] });
+  assert.deepEqual(fri.map((t) => t.service), ['Easter Convention · Evening session']);
+  // Saturday: both, split halfway between 12:00 and 18:00
+  const sat = attendanceTargetsForDay('2027-03-27', [], { services: [easter] });
+  assert.deepEqual(sat.map((t) => [t.service, t.start, t.from, t.to]), [['Easter Convention · Morning session', '09:00', 0, 15 * 60], ['Easter Convention · Evening session', '18:00', 15 * 60, 24 * 60]]);
+  // a special week without sessions is one gathering, as before
+  assert.equal(sessionsOn('2027-03-27', { ...easter, sessions: undefined }).length, 1);
+  // a normal Sunday is one target with its start time
+  const sun = attendanceTargetsForDay('2027-03-21', [], { services: [{ id: 's', name: 'Sunday service', day: 'Sunday', start: '08:30', active: true }] });
+  assert.deepEqual(sun.map((t) => [t.service, t.start]), [['Sunday service', '08:30']]);
 });
 
 test('parseHikvisionLog drops swipes with no enrolled name ("NULL")', () => {

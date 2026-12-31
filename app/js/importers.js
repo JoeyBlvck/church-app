@@ -364,8 +364,10 @@ export function parseHikvisionLog(csvRows) {
     // The earliest swipe of the day is the arrival time (later ones are breaks and going home).
     const minutes = iTime >= 0 ? parseClockMinutes(r[iTime]) : null;
     const prev = seen.get(key);
-    if (!prev) seen.set(key, { date, name, jobNo: isHikNull(jobNo) ? '' : jobNo, ...(minutes != null && { minutes }) });
-    else if (minutes != null && (prev.minutes == null || minutes < prev.minutes)) prev.minutes = minutes;
+    // Every swipe time is kept too (`times`), so a day with a morning and an evening session can count
+    // the swipes in each.
+    if (!prev) seen.set(key, { date, name, jobNo: isHikNull(jobNo) ? '' : jobNo, ...(minutes != null && { minutes, times: [minutes] }) });
+    else if (minutes != null) { if (prev.minutes == null || minutes < prev.minutes) prev.minutes = minutes; (prev.times ??= []).push(minutes); }
   }
   return [...seen.values()];
 }
@@ -386,7 +388,8 @@ export function planHikvisionImport(entries, members) {
   const firstByDate = new Map(); // date -> Map(key -> earliest arrival, minutes after midnight)
   const toCreate = new Map(); // key -> { key, name, deviceUserId }
   const toBackfill = new Map(); // member id -> deviceUserId
-  for (const { date, name, jobNo, minutes } of entries) {
+  const timesByDate = new Map(); // date -> { key -> every swipe time }
+  for (const { date, name, jobNo, minutes, times } of entries) {
     let member = jobNo ? members.find((m) => m.deviceUserId && String(m.deviceUserId) === jobNo) : null;
     if (!member) member = members.find((m) => (m.name ?? '').toLowerCase() === name.toLowerCase());
     let key;
@@ -403,12 +406,14 @@ export function planHikvisionImport(entries, members) {
       if (!firstByDate.has(date)) firstByDate.set(date, {});
       const f = firstByDate.get(date);
       if (f[key] == null || minutes < f[key]) f[key] = minutes;
+      if (!timesByDate.has(date)) timesByDate.set(date, {});
+      const tt = timesByDate.get(date); tt[key] = [...(tt[key] ?? []), ...(times ?? [minutes])];
     }
   }
   return {
     // `first` (key -> arrival minutes) is there only when the log carried times; it is what lets the
     // caller mark late arrivals -- see mergeArrivals below.
-    days: [...byDate.entries()].map(([date, keys]) => ({ date, keys: [...keys], ...(firstByDate.has(date) && { first: firstByDate.get(date) }) })).sort((a, b) => a.date.localeCompare(b.date)),
+    days: [...byDate.entries()].map(([date, keys]) => ({ date, keys: [...keys], ...(firstByDate.has(date) && { first: firstByDate.get(date), times: timesByDate.get(date) }) })).sort((a, b) => a.date.localeCompare(b.date)),
     toCreate: [...toCreate.values()],
     toBackfill: [...toBackfill.entries()].map(([id, deviceUserId]) => ({ id, deviceUserId })),
   };
@@ -471,10 +476,48 @@ export function specialDates(s) {
   return out;
 }
 
+// ---- sessions: a special week (or a programme that takes attendance) holding more than one gathering
+// on a day, e.g. an Easter convention with a Morning session and an Evening session. Each session has
+// its own name, start / end time and days: { key, name, start, end, days? }. Without sessions a
+// special week is one gathering at its own start time.
+const minsOf = (t) => (validTime(t) ? parseClockMinutes(t) : null);
+export function sessionsOn(dateStr, special) {
+  if (!special) return [];
+  if (!special.sessions?.length) return [{ key: '', name: '', start: special.start, end: special.end }];
+  const day = dayNameFor(dateStr);
+  return special.sessions.filter((x) => validTime(x.start) && (!x.days?.length || x.days.includes(day)))
+    .sort((a, b) => minsOf(a.start) - minsOf(b.start));
+}
+// The register name for one session: "Easter Convention · Morning session" (just the name with one session).
+export const sessionServiceName = (special, session) => (session?.name ? `${special.name} · ${session.name}` : special.name);
+// Where one day's scans split between sessions: halfway between one session's end (or start, when it
+// has no end) and the next one's start. Returns [{ session, from, to }] in minutes; the first starts
+// at 0 and the last runs to the end of the day.
+export function sessionWindows(sessions) {
+  return sessions.map((x, i) => {
+    const next = sessions[i + 1];
+    let to = 24 * 60;
+    if (next) { const end = minsOf(x.end) ?? minsOf(x.start); const nextStart = minsOf(next.start); to = end < nextStart ? Math.round((end + nextStart) / 2) : nextStart; }
+    return { session: x, from: 0, to };
+  }).map((w, i, all) => ({ ...w, from: i ? all[i - 1].to : 0 }));
+}
+// Everything a day's scans can be counted for, each with its start time and which scans belong to it:
+// one target on a normal day, one per session on a special week's day with sessions. []: nothing held.
+export function attendanceTargetsForDay(dateStr, ministries, { sundayService = 'Sunday service', services = [], serviceTimes } = {}) {
+  const special = specialOn(dateStr, services);
+  if (special) {
+    return sessionWindows(sessionsOn(dateStr, special)).map(({ session, from, to }) => ({
+      ministryId: undefined, service: sessionServiceName(special, session), serviceId: special.id, ...(session.key && { sessionKey: session.key }),
+      start: validTime(session.start) ? session.start.trim() : null, from, to }));
+  }
+  const one = attendanceTargetForDay(dateStr, ministries, { sundayService, services });
+  return one ? [{ ...one, start: serviceStartFor(dateStr, serviceTimes, services), from: 0, to: 24 * 60 }] : [];
+}
+
 export function attendanceTargetForDay(dateStr, ministries, { sundayService = 'Sunday service', services = [] } = {}) {
   const day = dayNameFor(dateStr);
   const special = specialOn(dateStr, services);
-  if (special) return { ministryId: undefined, service: special.name, serviceId: special.id };
+  if (special) { const first = sessionsOn(dateStr, special)[0]; return { ministryId: undefined, service: sessionServiceName(special, first), serviceId: special.id, ...(first?.key && { sessionKey: first.key }) }; }
   const [svc] = servicesOnDay(dateStr, services);
   if (svc) return { ministryId: undefined, service: svc.name, serviceId: svc.id };
   if (day === 'Sunday') return { ministryId: undefined, service: sundayService };
