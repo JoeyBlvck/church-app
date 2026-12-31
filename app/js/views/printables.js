@@ -50,7 +50,8 @@ export function idCards({ members, ministries, churchName, cs, user, ministryId,
   const location = [cs?.location, cs?.district].filter(Boolean).join(', ');
   // Laid out like a printed ID card: the church's colours across the top with its logo and name and a big
   // "Member ID Card", the photo in a white circle overlapping it, the details beside it, and a coloured
-  // strip along the bottom. No barcode.
+  // strip along the bottom. No barcode. The photo, the details and the place/motto under the photo are
+  // sized to fill the card down to the bottom strip, however many detail rows a member has.
   const initials = (n) => String(n ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   const card = (m) => {
     const mins = (m.ministryIds ?? []).map((i) => mName[i]).filter(Boolean).slice(0, 2).join(', ');
@@ -59,7 +60,7 @@ export function idCards({ members, ministries, churchName, cs, user, ministryId,
       h('div', { class: 'idc-band' }),
       h('div', { class: 'idc-foot' }),
       h('div', { class: 'idc-photo' }, m.photo ? h('img', { src: m.photo, alt: '' }) : h('span', {}, initials(m.name))),
-      location && h('div', { class: 'idc-loc' }, location),
+      (location || cs?.motto) && h('div', { class: 'idc-loc' }, location && h('span', {}, location), cs?.motto && h('i', {}, cs.motto)),
       h('div', { class: 'idc-brand' }, h('span', { class: cs?.logo ? 'idc-logo has-img' : 'idc-logo' }, cs?.logo ? h('img', { src: cs.logo, alt: '' }) : icon('church', { size: 16 })), h('span', {}, churchName || 'Church')),
       h('div', { class: 'idc-title' }, 'Member ID Card'),
       h('div', { class: 'idc-rows' }, rows.map(([k, v]) => [h('span', { class: 'idc-k' }, k), h('span', { class: `idc-v ${k === 'Name' ? 'idc-name' : ''}` }, `: ${v}`)]).flat()));
