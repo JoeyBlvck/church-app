@@ -293,6 +293,28 @@ export function bulkBar(actions) {
   return { bar, sync, box, headBox, selected };
 }
 
+// ---- printing ----
+// Every Print / Export PDF button goes through here. classes: body classes that pick what gets printed
+// (e.g. 'printing-modal' prints just the open window); after: tidy-up once printing is over.
+// In a browser and the Windows app, window.print() pauses the page until the print dialog closes, so
+// the tidy-up runs straight after. The Mac app's web view ignores window.print(), so the desktop shell
+// opens the macOS print sheet instead (print_page in src-tauri/src/lib.rs). That sheet does not pause
+// the page and draws the pages while it is open, so the print layout is kept until the person is
+// back in the app (their next click or key press, which the sheet holds back until it closes).
+const macDesktop = () => !!window.__TAURI__?.core?.invoke && /Mac/i.test(navigator.platform || navigator.userAgent || '');
+const nativePrint = typeof window !== 'undefined' ? window.print?.bind(window) : null;
+export function printPage({ classes = [], after } = {}) {
+  if (classes.length) document.body.classList.add(...classes);
+  const done = () => { if (classes.length) document.body.classList.remove(...classes); after?.(); };
+  if (!macDesktop()) { nativePrint?.(); done(); return; }
+  window.__TAURI__.core.invoke('print_page').then(() => {
+    const back = () => { removeEventListener('pointerdown', back, true); removeEventListener('keydown', back, true); done(); };
+    setTimeout(() => { addEventListener('pointerdown', back, true); addEventListener('keydown', back, true); }, 400);
+  }).catch((e) => { done(); toast(typeof e === 'string' ? e : 'Could not open printing.', 'err'); });
+}
+// Anything still calling window.print() directly (the menu bar, a browser's own shortcut) works on a Mac too.
+if (typeof window !== 'undefined' && macDesktop()) window.print = () => printPage();
+
 // ---- files ----
 export function download(name, text, type = 'text/plain') {
   // The offline Windows app: its web view ignores a page's own download link, so the desktop shell

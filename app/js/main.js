@@ -2,7 +2,7 @@ import { idbStore } from './store.js';
 import { createRepo } from './sync.js';
 import { API_URL, isTauri, isLocalEdition, APP_VERSION } from './config.js';
 import { checkForUpdate, signOutIfInstalledOutsideUpdater } from './updater.js';
-import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, daysUntil, countdownLabel, sum, money, passwordField, modal, isNetworkError, brandLogo, progress, revealInSettings, roleLabel } from './ui.js';
+import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, daysUntil, countdownLabel, sum, money, passwordField, modal, isNetworkError, brandLogo, progress, revealInSettings, roleLabel, printPage } from './ui.js';
 import { icon } from './icons.js';
 import { openRestore } from './restore.js';
 import { getTheme, setTheme, withColourFade } from './theme.js';
@@ -618,7 +618,7 @@ function drawSetup() {
       h('div', { class: 'recovery-code selectable', 'aria-label': 'Recovery code' }, code),
       h('p', { class: 'hint' }, "Write it down or print it, and keep it somewhere safe that is not on this computer — with the church treasurer or in the pastor's file, for example."),
       h('p', { class: 'actions noprint' },
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => window.print() }, icon('print', { size: 15 }), 'Print'),
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => printPage() }, icon('print', { size: 15 }), 'Print'),
         h('button', { type: 'button', class: 'btn ghost', onclick: async () => { try { await navigator.clipboard.writeText(code); toast('Code copied'); } catch { toast('Could not copy — please write it down instead.', 'err'); } } }, 'Copy')),
       h('label', { class: 'check noprint' }, ok, ' I have saved my recovery code'),
       h('p', { class: 'noprint' }, finish));

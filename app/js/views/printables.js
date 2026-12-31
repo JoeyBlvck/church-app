@@ -2,7 +2,7 @@
 // and member ID cards. Each opens in a preview window and prints with the same window.print()
 // routine the receipts use (the body.printing-modal class hides the rest of the page), so they
 // work the same on a browser, a phone and the Windows program, and "Save as PDF" is the same dialog.
-import { h, opts, byName, today, fmtDate, modal, pdfHeader, avatar } from '../ui.js';
+import { h, opts, byName, today, fmtDate, modal, pdfHeader, avatar, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -12,7 +12,7 @@ const CURRENT = (m) => !['inactive', 'deceased', 'visitor'].includes(m.status);
 function sheet(title, content) {
   const m = modal(title, h('div', {}, content,
     h('p', { class: 'actions noprint' },
-      h('button', { class: 'btn', onclick: () => { document.body.classList.add('printing-modal'); window.print(); document.body.classList.remove('printing-modal'); } }, icon('print', { size: 15 }), 'Print / save as PDF'),
+      h('button', { class: 'btn', onclick: () => printPage({ classes: ['printing-modal'] }) }, icon('print', { size: 15 }), 'Print / save as PDF'),
       h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Close'))), { xwide: true });
 }
 

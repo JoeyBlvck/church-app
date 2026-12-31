@@ -1,4 +1,4 @@
-import { h, field, val, opts, download, today, toast, confirmDialog, fmtDate, photoPicker, modal, roleLabel } from '../ui.js';
+import { h, field, val, opts, download, today, toast, confirmDialog, fmtDate, photoPicker, modal, roleLabel, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { toCSV } from '../csv.js';
 import { renderQrToCanvas, qrToSvgString } from '../vendor/qrcode.js';
@@ -325,7 +325,9 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
           const r = await repo.newRecoveryCode(pw.value);
           body.replaceChildren(h('p', {}, 'Here is your new recovery code. The old one no longer works. Write it down and keep it somewhere safe that is not on this computer.'),
             h('div', { class: 'recovery-code selectable' }, r.recoveryCode),
-            h('p', { class: 'actions' }, h('button', { class: 'btn', onclick: () => m.close() }, 'Done')));
+            h('p', { class: 'actions noprint' },
+              h('button', { type: 'button', class: 'btn ghost', onclick: () => printPage({ classes: ['printing-modal'] }) }, icon('print', { size: 15 }), 'Print'),
+              h('button', { class: 'btn', onclick: () => m.close() }, 'Done')));
         } catch (ex) { err.textContent = ex.message; }
       } }, h('p', {}, 'Enter your password to create a new recovery code. It replaces the one you have now.'),
         h('label', {}, 'Your password'), pw, err, h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Create new code')));

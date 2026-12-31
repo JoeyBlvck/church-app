@@ -1,4 +1,4 @@
-import { h, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthday, modal, menu, confirmDialog, toast, download, toCsv, empty, attendanceCount, avatar, photoPicker, bulkBar, pdfHeader } from '../ui.js';
+import { h, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthday, modal, menu, confirmDialog, toast, download, toCsv, empty, attendanceCount, avatar, photoPicker, bulkBar, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
 import { rowsToMemberRecords, planMemberImport, splitMinistryNames, matchMinistry, prettyMinistryName } from '../importers.js';
@@ -206,10 +206,7 @@ export async function membersView(ctx) {
       family.length > 0 && h('p', {}, h('span', { class: 'hint' }, 'Family: '), family.map((x) => x.name).join(', ')),
       fullDetails);
     const pm = modal(m.name, box);
-    document.body.classList.add('printing-modal', ...(full ? ['printing-full'] : []));
-    window.print();
-    document.body.classList.remove('printing-modal', 'printing-full');
-    pm.close();
+    printPage({ classes: ['printing-modal', ...(full ? ['printing-full'] : [])], after: () => pm.close() });
   };
 
   // ---- detail pane: a persistent side-by-side profile (ChurchTrac's own People screen layout)
@@ -530,7 +527,7 @@ export async function membersView(ctx) {
     // nav, toolbar and filters and shows pdfHeader+printTable instead, in the church's teal/gold palette.
     menu('Import / Export', [
       { label: 'Export members (spreadsheet)', icon: 'download', onclick: exportCsv },
-      { label: 'Export PDF / print', icon: 'print', onclick: () => window.print() },
+      { label: 'Export PDF / print', icon: 'print', onclick: () => printPage() },
       canWrite && { label: 'Upload member spreadsheet', icon: 'upload', onclick: () => fileInput.click() },
       canWrite && { label: 'Download blank template', icon: 'download', onclick: downloadTemplate },
     ], { cls: 'ghost' }), fileInput,

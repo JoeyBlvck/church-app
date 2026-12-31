@@ -1,7 +1,7 @@
 // Annual programme calendar: a short list of church-wide events (Harvest, Watch Night,
 // Annual Convention…), each optionally repeating every year on the same date. The
 // dashboard shows whichever of these fall within the next two weeks, with a countdown.
-import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader } from '../ui.js';
+import { h, field, val, opts, byName, modal, menu, confirmDialog, toast, empty, fmtDate, nextOccurrence, daysUntil, dateKey, countdownLabel, bulkBar, download, toCsv, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 
 const REG_STATUSES = ['registered', 'attended', 'cancelled'];
@@ -215,7 +215,7 @@ export async function programmesView({ repo, user, members, rerender }) {
     printHead, h('div', { class: 'print-only' }, printSection('Upcoming', upcoming), printSection('Past', past)),
     h('div', { class: 'bar noprint' }, h('h2', {}, 'Programme calendar'),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn ghost', onclick: () => window.print() }, icon('print', { size: 15 }), 'Export PDF'),
+        h('button', { class: 'btn ghost', onclick: () => printPage() }, icon('print', { size: 15 }), 'Export PDF'),
         h('button', { class: 'btn ghost', onclick: exportCsv }, icon('download', { size: 15 }), 'Export CSV'),
         canManage && h('button', { class: 'btn', onclick: () => editForm() }, icon('plus', { size: 15 }), 'Add programme'))),
     h('p', { class: 'hint noprint' }, "Your church's yearly calendar of programmes. Whichever one is coming up within the next two weeks also shows on the Home dashboard, counting down to the day."),

@@ -1,4 +1,4 @@
-import { h, field, val, opts, byName, sum, money, today, fmtDate, monthKey, modal, confirmDialog, toast, download, toCsv, empty, barChart, signedAmount, pdfHeader, dateKey } from '../ui.js';
+import { h, field, val, opts, byName, sum, money, today, fmtDate, monthKey, modal, confirmDialog, toast, download, toCsv, empty, barChart, signedAmount, pdfHeader, dateKey, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 
 export const TYPES = ['tithe', 'offering', 'welfare', 'pledge payment', 'donation', 'expense'];
@@ -102,7 +102,7 @@ export async function financeView({ repo, user, ministries, members, rerender, i
   const receipt = (t) => {
     const m = modal('Receipt', h('div', { class: 'receipt' }, pdfHeader(churchName, cs, 'Receipt', null, user.name), h('h3', { class: 'noprint' }, 'Receipt'), h('p', {}, `Date: ${fmtDate(t.date)}`), h('p', {}, `Received from: ${memName[t.memberId] ?? 'Anonymous'}`),
       h('p', {}, `For: ${t.type}${t.ministryId ? ' · ' + mName[t.ministryId] : ''}`), h('p', {}, `Method: ${t.method ?? ''}${t.note ? ' · ' + t.note : ''}`), h('p', { class: 'big' }, money(t.amount)),
-      h('p', { class: 'hint' }, `Recorded by ${t.recordedBy ?? ''}`), h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => { document.body.classList.add('printing-modal'); window.print(); document.body.classList.remove('printing-modal'); } }, icon('print', { size: 15 }), 'Print'))));
+      h('p', { class: 'hint' }, `Recorded by ${t.recordedBy ?? ''}`), h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => printPage({ classes: ['printing-modal'] }) }, icon('print', { size: 15 }), 'Print'))));
   };
 
   // ---------- pledges ----------
@@ -228,7 +228,7 @@ export async function financeView({ repo, user, ministries, members, rerender, i
         h('select', { onchange: (e) => { state.type = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All types'), opts(TYPES, state.type)),
         !isLeader && ministries.length > 0 && h('select', { onchange: (e) => { state.ministry = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All ministries'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), state.ministry)),
         h('input', { type: 'search', placeholder: 'Search member / note', value: state.q, oninput: (e) => { state.q = e.target.value.toLowerCase(); drawTx(); } }),
-        h('button', { class: 'btn ghost sm', onclick: () => window.print() }, icon('print', { size: 14 }), 'Export PDF'),
+        h('button', { class: 'btn ghost sm', onclick: () => printPage() }, icon('print', { size: 14 }), 'Export PDF'),
         h('button', { class: 'btn ghost sm', onclick: exportCsv }, icon('download', { size: 14 }), 'Export CSV')),
         rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'Type', 'Amount', 'Method', 'Member', 'Ministry'].map((t) => h('th', {}, t)))),
           h('tbody', {}, rows.map((t) => { const settled = t.reverses || reversalOf[t.id];

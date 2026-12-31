@@ -1,4 +1,4 @@
-import { h, field, val, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader, segmentDonut, genderSplit } from '../ui.js';
+import { h, field, val, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader, segmentDonut, genderSplit, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { STATUSES } from './members.js';
 import { dayNameFor } from '../importers.js';
@@ -18,7 +18,7 @@ export async function reportsView({ repo, user, ministries, members, households 
     out.replaceChildren(h('div', { class: 'card receipt' }, pdfHeader(churchName, cs, `Giving statement ${y}`, null, user.name), h('h3', { class: 'noprint' }, `Giving statement ${y}`), h('p', {}, h('b', {}, m?.name), m?.phone ? ` · ${m.phone}` : ''),
       rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'Type', 'Method', 'Amount'].map((t) => h('th', {}, t)))), h('tbody', {}, rows.map((t) => h('tr', {}, h('td', {}, fmtDate(t.date), t.reverses ? ' (reversal)' : ''), h('td', {}, t.type), h('td', {}, t.method), h('td', {}, money(signedAmount(t)))))),
         h('tr', {}, h('td', { colspan: 3 }, h('b', {}, 'Total')), h('td', {}, h('b', {}, money(sum(rows, signedAmount)))))) : empty('No giving recorded for this year.'),
-      h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => window.print() }, icon('print', { size: 15 }), 'Print / save as PDF'))));
+      h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => printPage() }, icon('print', { size: 15 }), 'Print / save as PDF'))));
   };
   const allStatements = (y) => download(`giving-statements-${y}.csv`, toCsv([['member', 'phone', 'total given', 'tithe', 'offering', 'pledge payment', 'donation'],
     ...members.slice().sort(byName).map((m) => { const r = tx.filter((t) => t.memberId === m.id && t.type !== 'expense' && t.date.startsWith(y)); const by = (k) => sum(r.filter((t) => t.type === k), signedAmount);
@@ -49,7 +49,7 @@ export async function reportsView({ repo, user, ministries, members, households 
         h('tbody', {}, sundays.map((s) => h('tr', {}, h('td', {}, fmtDate(s.date)), h('td', {}, s.total), h('td', {}, s.late), h('td', {}, s.excused))),
           h('tr', {}, h('td', {}, h('b', {}, 'Average')), h('td', {}, h('b', {}, avg)), h('td', {}, ''), h('td', {}, ''))))
         : empty('No Sunday attendance recorded for this month.'),
-      h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => window.print() }, icon('print', { size: 15 }), 'Print / save as PDF'),
+      h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => printPage() }, icon('print', { size: 15 }), 'Print / save as PDF'),
         sundays.length > 0 && h('button', { class: 'btn ghost', onclick: exportCsv }, icon('download', { size: 15 }), 'Export CSV'))));
   };
 

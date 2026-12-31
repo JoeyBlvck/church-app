@@ -133,6 +133,14 @@ fn set_window_title(window: tauri::WebviewWindow, title: String) {
     let _ = window.set_title(&title);
 }
 
+// Printing. The Mac web view ignores a page's own window.print(), so on a Mac the page asks for
+// printing here instead (printPage in app/js/ui.js), which opens the normal macOS print sheet --
+// where "Save as PDF" also lives. Windows prints from the page itself and never calls this.
+#[tauri::command]
+fn print_page(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| format!("Could not open printing: {e}"))
+}
+
 // Exports (CSV, etc.). The Windows web view silently ignores a page's own "download this file"
 // link, so the page hands the file to this command instead: it is saved in the person's Downloads
 // folder (never overwriting an existing file) and Explorer opens with it selected. Returns the
@@ -242,7 +250,7 @@ pub fn run() {
         // installer is not the cloud app's.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![set_window_title, save_export])
+        .invoke_handler(tauri::generate_handler![set_window_title, save_export, print_page])
         .on_menu_event(|app, event| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.eval(&format!("window.__cfMenu && window.__cfMenu('{}')", event.id().0));

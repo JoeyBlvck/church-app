@@ -1,4 +1,4 @@
-import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, barChart, attendanceCount, attendanceChecklist, bulkBar, sum, download, toCsv, pdfHeader } from '../ui.js';
+import { h, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, barChart, attendanceCount, attendanceChecklist, bulkBar, sum, download, toCsv, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
 import { extractAttendanceEntries, planAttendanceImport, looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, attendanceTargetForDay, dayNameFor, DAY_NAMES, mergeArrivals, serviceStartFor } from '../importers.js';
@@ -221,7 +221,7 @@ export async function attendanceView({ repo, user, ministries, members, rerender
         opts([['desc', 'Newest first'], ['asc', 'Oldest first']], sortDir)),
       h('select', { 'aria-label': 'Records per page', onchange: (e) => { pageSize = Number(e.target.value); currentPage = 1; drawTable(); } },
         opts(PAGE_SIZES.map((n) => [n, `${n} per page`]), pageSize)),
-      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => window.print() }, icon('print', { size: 14 }), 'Export PDF'),
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => printPage() }, icon('print', { size: 14 }), 'Export PDF'),
       h('button', { type: 'button', class: 'btn ghost sm', onclick: exportCsv }, icon('download', { size: 14 }), 'Export CSV'),
       pageRows.length > 0 && h('label', { class: 'check' }, sel.headBox(), ' Select all on this page'));
 
