@@ -43,6 +43,8 @@ const SHAPES = {
   eyeOff: [['path', { d: 'M3.5 3.5l17 17' }], ['path', { d: 'M10.6 5.1A10.9 10.9 0 0 1 12 5c6 0 9.5 7 9.5 7a15.9 15.9 0 0 1-3.1 4M6.3 6.9C3.9 8.6 2.5 12 2.5 12s3.5 7 9.5 7a10 10 0 0 0 3-.45' }], ['path', { d: 'M9.9 10a3 3 0 0 0 4.15 4.1' }]],
   // The small caret on a "Button ▾" dropdown trigger (see ui.js's menu()).
   chevronDown: [['path', { d: 'M6 9.5 12 15l6-5.5' }]],
+  // Back to a list (a ministry's own page -> all ministries).
+  chevronLeft: [['path', { d: 'M14.5 6 9 12l5.5 6' }]],
   // Phone's bottom tab bar "More" tab (main.js's mobile-tabbar) — three solid dots rather than
   // the usual outline shapes, since a row of open circles reads as faint at this size.
   more: [['circle', { cx: 5, cy: 12, r: 1.8, fill: 'currentColor', stroke: 'none' }],

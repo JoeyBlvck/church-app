@@ -430,7 +430,7 @@ async function renderScreen() {
   for (const t of tabs) {
     if (SIDEBAR_HIDDEN.includes(t)) continue; // still a real, reachable tab — just not a top-level nav link (see SIDEBAR_HIDDEN)
     if (GROUP[t] !== lastGroup) { navItems.push(h('div', { class: 'nav-title' }, GROUP[t])); lastGroup = GROUP[t]; }
-    navItems.push(h('button', { class: t === tab ? 'on' : '', onclick: () => { setTab(t); render(); } }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', {}, LABEL[t])));
+    navItems.push(h('button', { class: t === tab ? 'on' : '', onclick: async () => { if (t === 'ministries') (await import('./views/ministries.js')).closeMinistryPage(); setTab(t); render(); } }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', {}, LABEL[t])));
   }
   // Phone's own bottom tab bar (see .mobile-tabbar in style.css) — capped at four primary tabs
   // plus a "More" panel for whatever's left, rather than the sidebar's full button list laid

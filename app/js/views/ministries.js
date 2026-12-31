@@ -1,7 +1,14 @@
-import { h, field, val, opts, byName, sum, money, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, monthKey, signedAmount, photoPicker, attendanceCount, attendanceChecklist } from '../ui.js';
+import { h, field, val, opts, byName, sum, money, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, monthKey, signedAmount, photoPicker, attendanceCount, attendanceChecklist, avatar } from '../ui.js';
+import { showMemberProfile } from './members.js';
 import { icon } from '../icons.js';
 import { TYPES, METHODS, post } from './finance.js';
 import { SERVICES } from './attendance.js';
+
+// The ministry open as its own page (null = the list of ministry cards). Kept between redraws, so
+// adding someone to the roster or saving attendance stays on the ministry; choosing Ministries in the
+// menu goes back to the list (closeMinistryPage, called from main.js).
+let openMinistryId = null;
+export const closeMinistryPage = () => { openMinistryId = null; };
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // A ministry can meet on more than one day (e.g. a choir that rehearses Wednesdays AND
@@ -24,7 +31,7 @@ const meetLabel = (m) => {
   return days.length || m.meetTime ? [days.length && joinDays(days), m.meetTime && fmtTime(m.meetTime)].filter(Boolean).join(' · ') : (m.meets ?? '');
 };
 
-export async function ministriesView({ repo, user, ministries, members, rerender }) {
+export async function ministriesView({ repo, user, ministries, members, rerender, go, tabs = [] }) {
   // 'ministries' is only ever a reachable tab for owner/admin/secretary/leader (see main.js's
   // TABS) — all four of whom can also read 'attendance' (permissions.js), so unlike 'transactions'
   // (which excludes secretary) the attendance fetch below needs no role gate of its own.
@@ -64,7 +71,10 @@ export async function ministriesView({ repo, user, ministries, members, rerender
   // (secretary, treasurer) gets roster controls on this screen.
   const canManageRoster = isAdmin || user.role === 'leader';
 
-  const openMinistry = (m) => {
+  const openMinistry = (m) => { openMinistryId = m.id; window.scrollTo(0, 0); rerender(); };
+  const canOpenProfiles = tabs.includes('members') && typeof go === 'function';
+
+  const ministryPage = (m) => {
     let ppl = members.filter((x) => x.ministryIds?.includes(m.id)).sort(byName);
     const mine = updates.filter((u) => u.ministryId === m.id);
     const feed = h('div');
@@ -99,11 +109,16 @@ export async function ministriesView({ repo, user, ministries, members, rerender
         drawRoster(); drawAddRow(); toast(`${updated.name} added to ${m.name}`); rerender();
       } catch (e) { toast(e.message, 'err'); }
     };
+    // One row per member: picture, name and phone. Clicking the name opens their full profile on the
+    // Members page; the × beside it only takes them off this ministry.
     const drawRoster = () => {
       rosterHeading.textContent = `Members (${ppl.length})`;
       rosterList.replaceChildren(ppl.length
-        ? h('div', { class: 'roster-pills' }, ppl.map((x) => h('span', { class: 'pill roster-pill' }, x.name,
-            canManageRoster && h('button', { type: 'button', title: `Remove ${x.name} from ${m.name}`, onclick: () => removeMember(x) }, icon('close', { size: 11 })))))
+        ? h('ul', { class: 'roster-rows' }, ppl.map((x) => h('li', { class: 'roster-row' },
+            h(canOpenProfiles ? 'button' : 'div', { type: canOpenProfiles ? 'button' : undefined, class: 'roster-who', title: canOpenProfiles ? `Open ${x.name}'s profile` : undefined,
+              onclick: canOpenProfiles ? () => { showMemberProfile(x.id, { label: m.name, tab: 'ministries' }); go('members'); } : undefined },
+              avatar(x.name, x.photo, 32), h('span', {}, h('b', {}, x.name), x.phone && h('small', {}, x.phone))),
+            canManageRoster && h('button', { type: 'button', class: 'icon-btn roster-remove', title: `Remove ${x.name} from ${m.name}`, 'aria-label': `Remove ${x.name} from ${m.name}`, onclick: () => removeMember(x) }, icon('close', { size: 13 })))))
         : empty('No members assigned yet.'));
     };
     const drawAddRow = async () => {
@@ -258,7 +273,7 @@ export async function ministriesView({ repo, user, ministries, members, rerender
       [String(monthRecs.length), monthRecs.length === 1 ? 'Meeting this month' : 'Meetings this month'],
       [monthRecs.length ? String(Math.round(sum(monthRecs, attendanceCount) / monthRecs.length)) : '—', 'Average attendance'],
     ]; // money stays in the Finance part below, which updates as entries are recorded
-    const hero = h('div', { class: 'profile-hero in-modal' },
+    const hero = h('div', { class: 'profile-hero ministry-page-hero' },
       h('div', { class: 'profile-photo ministry-hero-logo' }, m.logo ? h('img', { src: m.logo, alt: '' }) : icon('church', { size: 34 })),
       h('div', { class: 'profile-who' },
         h('h2', {}, m.name),
@@ -267,19 +282,27 @@ export async function ministriesView({ repo, user, ministries, members, rerender
           lastMet ? h('span', { class: 'profile-tag soft' }, `Last met ${fmtDate(lastMet.date)}`) : h('span', { class: 'profile-tag soft' }, 'No meetings recorded yet'),
           !meetDaysOf(m).length && h('span', { class: 'profile-tag' }, 'No meeting day set'))),
       h('div', { class: 'profile-stats' }, heroStats.map(([v, label]) => h('div', { class: 'profile-stat' }, h('b', {}, v), h('span', {}, label)))),
-      isAdmin && h('div', { class: 'profile-actions' }, h('button', { class: 'btn hero-btn', onclick: () => { dlg.close(); editForm(m); } }, icon('edit', { size: 14 }), 'Edit')));
-    const dlg = modal(m.name, h('div', {},
+      isAdmin && h('div', { class: 'profile-actions' }, h('button', { class: 'btn hero-btn', onclick: () => editForm(m) }, icon('edit', { size: 14 }), 'Edit')));
+    // The ministry's own page: back link, the coloured banner, then attendance, money and updates on
+    // the left and the member list on the right (one column on a phone).
+    return h('div', { class: 'ministry-page' },
+      h('div', { class: 'bar' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { openMinistryId = null; rerender(); } }, icon('chevronLeft', { size: 15 }), user.role === 'leader' ? 'My ministries' : 'All ministries')),
       hero,
-      m.description && h('p', {}, m.description),
-      h('div', { class: 'bar' }, h('h4', {}, 'Attendance'), h('button', { class: 'btn ghost sm', onclick: () => ministryTakeForm() }, icon('attendance', { size: 13 }), 'Take attendance')),
-      attendanceList,
-      canFinance && statTiles,
-      canFinance && h('div', { class: 'bar' }, h('h4', {}, 'Finance'), h('button', { class: 'btn ghost sm', onclick: () => ministryTxForm() }, icon('finance', { size: 13 }), 'Record')),
-      canFinance && financeList,
-      canPost && h('form', { class: 'inline', onsubmit: async (e) => { e.preventDefault(); const t = e.target.elements.t.value.trim(); if (!t) return;
-        const rec = { ministryId: m.id, text: t, date: today(), at: Date.now(), author: user.name }; rec.id = await repo.save('ministryUpdates', rec); mine.unshift(rec); e.target.reset(); drawFeed(); } },
-        h('input', { name: 't', placeholder: 'Post an update for this ministry…' }), h('button', { class: 'btn' }, 'Post')),
-      feed, rosterHeading, rosterList, addRow), { wide: true });
+      m.description && h('p', { class: 'ministry-desc' }, m.description),
+      h('div', { class: 'ministry-page-grid' },
+        h('div', { class: 'ministry-main' },
+          h('div', { class: 'card' },
+            h('div', { class: 'bar' }, h('h4', {}, 'Attendance'), h('button', { class: 'btn ghost sm', onclick: () => ministryTakeForm() }, icon('attendance', { size: 13 }), 'Take attendance')),
+            attendanceList),
+          canFinance && h('div', { class: 'card' },
+            h('div', { class: 'bar' }, h('h4', {}, 'Finance'), h('button', { class: 'btn ghost sm', onclick: () => ministryTxForm() }, icon('finance', { size: 13 }), 'Record')),
+            statTiles, financeList),
+          h('div', { class: 'card' }, h('h4', {}, 'Updates'),
+            canPost && h('form', { class: 'inline', onsubmit: async (e) => { e.preventDefault(); const t = e.target.elements.t.value.trim(); if (!t) return;
+              const rec = { ministryId: m.id, text: t, date: today(), at: Date.now(), author: user.name }; rec.id = await repo.save('ministryUpdates', rec); mine.unshift(rec); e.target.reset(); drawFeed(); } },
+              h('input', { name: 't', placeholder: 'Post an update for this ministry…' }), h('button', { class: 'btn' }, 'Post')),
+            feed)),
+        h('div', { class: 'card ministry-roster' }, rosterHeading, addRow, rosterList)));
   };
 
   // Sub-buttons on each ministry's own card: once a ministry exists, its attendance and finance
@@ -300,6 +323,9 @@ export async function ministriesView({ repo, user, ministries, members, rerender
         h('button', { class: 'btn ghost sm', onclick: (e) => { e.stopPropagation(); openMinistry(m); } }, icon('attendance', { size: 13 }), 'Attendance'),
         user.role !== 'secretary' && h('button', { class: 'btn ghost sm', onclick: (e) => { e.stopPropagation(); openMinistry(m); } }, icon('finance', { size: 13 }), 'Finance')));
   });
+  const current = openMinistryId && ministries.find((m) => m.id === openMinistryId);
+  if (current) return ministryPage(current);
+  openMinistryId = null; // it was deleted, or this login can't see it
   return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, user.role === 'leader' ? 'My ministry' : 'Ministries'), isAdmin && h('button', { class: 'btn', onclick: () => editForm() }, icon('plus', { size: 15 }), 'New ministry')),
     cards.length ? h('div', { class: 'grid wide' }, cards) : h('div', { class: 'card' }, empty(isAdmin ? 'No ministries yet — add Choir, Youth, Ushers, Women\'s Fellowship…' : 'No ministry assigned to you yet.')));
 }

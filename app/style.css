@@ -542,6 +542,32 @@ td.sel-col input[type=checkbox], th.sel-col input[type=checkbox] { display:block
   display:flex; align-items:center; justify-content:center; border-radius:50%; color:inherit; opacity:.6; cursor:pointer; }
 .roster-pill button:hover, .roster-pill button:focus-visible { background:var(--bad-bg); color:var(--bad); opacity:1; outline:none; }
 .roster-add select { flex:1; }
+/* A ministry's own page (ministryPage in views/ministries.js): banner on top, then the work on the
+   left and its member list on the right. */
+.ministry-page-hero { margin:0 0 16px; border-radius:var(--radius); }
+.back-bar { margin-bottom:8px; }
+.ministry-page-hero .profile-tag { text-transform:none; }
+.ministry-desc { margin:-4px 0 16px; color:var(--mute); }
+.ministry-page-grid { display:grid; grid-template-columns:minmax(0, 1.65fr) minmax(280px, 1fr); gap:16px; align-items:start; }
+.ministry-main { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.ministry-main > .card, .ministry-page-grid > .card { margin:0; }
+.ministry-main h4, .ministry-roster h4 { margin:0; font-size:15px; }
+.ministry-main .card > h4 { margin-bottom:10px; }
+.ministry-roster { position:sticky; top:16px; max-height:calc(100vh - 120px); overflow:auto; }
+.ministry-roster .roster-add { margin:10px 0 6px; }
+.roster-rows { list-style:none; margin:4px 0 0; padding:0; }
+.roster-row { display:flex; align-items:center; gap:6px; border-radius:10px; }
+.roster-row:hover { background:var(--pill); }
+.roster-who { flex:1; min-width:0; display:flex; align-items:center; gap:10px; padding:7px 8px; border:0; background:none; font:inherit; color:var(--ink); text-align:left; border-radius:10px; }
+.roster-who span { min-width:0; display:flex; flex-direction:column; }
+.roster-who b { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.roster-who small { color:var(--mute); font-size:12px; }
+button.roster-who:hover b, button.roster-who:focus-visible b { color:var(--primary-text); text-decoration:underline; }
+.roster-remove { opacity:0; margin-right:6px; }
+.roster-row:hover .roster-remove, .roster-remove:focus-visible { opacity:1; }
+.roster-remove:hover { background:var(--bad-bg); color:var(--bad); }
+@media (hover:none) { .roster-remove { opacity:1; } }
+@media (max-width:900px) { .ministry-page-grid { grid-template-columns:1fr; } .ministry-roster { position:static; max-height:none; } }
 
 /* ---------- buttons ----------
    The main call-to-action button uses the gold accent (not teal): per the reference, teal is for

@@ -23,6 +23,10 @@ const GIVING_TYPES = TX_TYPES.filter((t) => t !== 'expense' && t !== 'pledge pay
 // this surviving the remount, recording a gift from someone's Giving tab would bounce you back
 // to an empty, unselected list every time you saved one.
 let selectedMemberId = null;
+// Another screen (a ministry's member list) asks for one person's profile: it opens on their Overview.
+// `back` ({ label, tab }) adds a "‹ Back to …" button above the list, to return to where they came from.
+let returnTo = null;
+export function showMemberProfile(id, back = null) { selectedMemberId = id; mobileDetailHidden = false; activeDetailTab = 'details'; returnTo = back; }
 let activeDetailTab = 'details';
 // On phone, "‹ Back to list" hides the detail pane without clearing selectedMemberId (so the
 // same member's still there if you tap back into the list) — but a remount doesn't know that on
@@ -624,7 +628,10 @@ export async function membersView(ctx) {
     listEl);
   const shell = h('div', { class: 'people-shell noprint' }, listPane, detailPane);
 
-  const view = h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Members'), h('div', { class: 'actions' },
+  const back = returnTo; returnTo = null; // used once: only the screen drawn straight after the jump shows it
+  const view = h('div', {}, back && typeof ctx.go === 'function' && h('div', { class: 'bar back-bar' },
+    h('button', { type: 'button', class: 'btn ghost sm', onclick: () => ctx.go(back.tab) }, icon('chevronLeft', { size: 15 }), `Back to ${back.label}`)),
+    h('div', { class: 'bar' }, h('h2', {}, 'Members'), h('div', { class: 'actions' },
     // The spreadsheet and printing actions share one menu so the toolbar is "Add member" and a single
     // "Import / Export" button, not five buttons in a row. "Export PDF" reuses the browser's own
     // Print/Save-as-PDF (same approach as Reports' giving statements): the print stylesheet hides the
