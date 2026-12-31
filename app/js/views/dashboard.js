@@ -3,7 +3,8 @@ import { h, byName, sum, money, today, fmtDate, monthKey, barChart, ringStat, re
 import { icon } from '../icons.js';
 import { STATUSES, showMembersFiltered } from './members.js';
 import { showMinistriesWithoutMeetingDay } from './ministries.js';
-import { DAY_NAMES, parseClockMinutes, serviceStartFor } from '../importers.js';
+import { openServicePage } from './services.js';
+import { DAY_NAMES, parseClockMinutes, serviceStartFor, servicesOnDay, isActiveService } from '../importers.js';
 import { isLocalEdition } from '../config.js';
 
 export async function dashboardView({ repo, user, ministries, members, go, quick, tabs = [] }) {
@@ -15,6 +16,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
     wantsPeople ? repo.list('ministryUpdates') : [], wantsPeople ? repo.list('messages') : [], repo.list('programmes'), repo.churchName(), repo.list('settings'),
     wantsFinance ? repo.list('funds') : [], wantsPeople ? repo.list('registrations') : [],
     isLocalEdition && canManage ? repo.backupStatus().catch(() => null) : null]);
+  const weekly = wantsPeople ? (await repo.list('services').catch(() => [])).filter(isActiveService) : []; // the Services tab
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const month = monthKey(today());
   // whichever programmes (Harvest, Convention, Watch Night…) fall within the next two
@@ -85,15 +87,18 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   const happeningOn = (date) => {
     const day = DAY_NAMES[date.getDay()], key = dateKey(date);
     const items = [];
-    if (day === 'Sunday') items.push({ name: 'Sunday service', time: serviceStartFor(key, cs.serviceTimes), ministryId: undefined, tab: 'attendance' });
+    // The church's weekly services for that day (Services tab); with none set up, Sunday still has its service.
+    const svcs = servicesOnDay(day, weekly);
+    for (const sv of svcs) items.push({ name: sv.name, time: sv.start || null, ministryId: undefined, serviceId: sv.id, tab: 'services' });
+    if (!svcs.length && day === 'Sunday') items.push({ name: 'Sunday service', time: serviceStartFor(key, cs.serviceTimes), ministryId: undefined, tab: 'attendance' });
     for (const m of ministries.filter((x) => meetDays(x).includes(day)).sort(byName))
-      items.push({ name: `${m.name} meeting`, time: m.meetTime || serviceStartFor(key, cs.serviceTimes), ministryId: m.id, tab: 'attendance' });
+      items.push({ name: `${m.name} meeting`, time: m.meetTime || serviceStartFor(key, cs.serviceTimes, weekly), ministryId: m.id, tab: 'attendance' });
     for (const p of programmesRaw) if (dateKey(nextOccurrence(p.date, p.recurring)) === key) items.push({ name: p.name, time: null, programme: true, tab: 'programmes' });
     return items.sort((a, b) => (timeOf(a.time) ?? 9999) - (timeOf(b.time) ?? 9999));
   };
   const todayItems = wantsPeople ? happeningOn(now) : [];
   for (const it of todayItems) {
-    const rec = !it.programme && att.find((a) => a.date === todayStr && (it.ministryId ? a.ministryId === it.ministryId : !a.ministryId));
+    const rec = !it.programme && att.find((a) => a.date === todayStr && (it.ministryId ? a.ministryId === it.ministryId : !a.ministryId && (!it.serviceId || a.serviceId === it.serviceId || a.service === it.name)));
     it.count = rec ? attendanceCount(rec) : null;
     const start = timeOf(it.time);
     it.state = start == null ? 'today' : nowMin > start + 150 ? 'done' : nowMin >= start - 20 ? 'now' : 'later';
@@ -109,7 +114,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   const todayStrip = wantsPeople && h('div', { class: 'today-strip' },
     h('div', { class: 'today-label' }, h('b', {}, 'Today'), h('span', {}, now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))),
     h('div', { class: 'today-items' }, todayItems.length
-      ? todayItems.map((it, i) => h('button', { type: 'button', class: `today-item ${it.state} ${i === nextIdx ? 'next' : ''}`, onclick: () => go(it.tab) },
+      ? todayItems.map((it, i) => h('button', { type: 'button', class: `today-item ${it.state} ${i === nextIdx ? 'next' : ''}`, onclick: () => { if (it.serviceId) openServicePage(it.serviceId); go(it.tab); } },
           icon(it.programme ? 'calendar' : 'attendance', { size: 15 }),
           h('span', { class: 'today-name' }, it.name, it.time && h('em', {}, fmtTime(it.time))),
           it.state === 'now' ? h('span', { class: 'today-badge now' }, 'Now')

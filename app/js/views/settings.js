@@ -105,19 +105,18 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
         catch (ex) { toast(ex.message, 'err'); }
       } }, h('span', { class: 'brand-dots' }, b.swatch.map((c) => h('i', { style: `background:${c}` }))), b.name))));
 
+  // Start times now belong to each weekly service (Services tab); only the grace period stays here.
   const serviceTimesForm = canManageChurch && h('form', { onsubmit: async (e) => { e.preventDefault();
-    const times = {};
-    for (const d of DAY_NAMES) { const v = serviceTimesForm.elements[`st_${d}`].value; if (v) times[d.toLowerCase()] = v; }
     const grace = Number(serviceTimesForm.elements.grace.value);
     try {
-      await repo.save('settings', { ...cs, id: 'church', serviceTimes: times, lateGraceMinutes: Number.isFinite(grace) && grace >= 0 ? Math.round(grace) : 30 });
-      toast('Service times saved'); rerender();
+      await repo.save('settings', { ...cs, id: 'church', lateGraceMinutes: Number.isFinite(grace) && grace >= 0 ? Math.round(grace) : 30 });
+      toast('Grace period saved'); rerender();
     } catch (ex) { toast(ex.message, 'err'); }
   } },
-    h('p', { class: 'hint' }, 'The clock-in device only records when someone scanned — it cannot tell who is late. Set when each day\'s service starts, and anyone whose first scan of the day is later than the start time plus the grace period is marked Late. Leave a day blank to mark everyone who scanned as present.'),
-    h('div', { class: 'row' }, ...DAY_NAMES.map((d) => field(d, h('input', { name: `st_${d}`, type: 'time', value: cs.serviceTimes?.[d.toLowerCase()] ?? '' })))),
+    h('p', { class: 'hint' }, 'The clock-in device only records when someone scanned — it cannot tell who is late. Each weekly service has its own start time (Services tab), and anyone whose first scan is later than the start time plus this grace period is marked Late.'),
     h('div', { class: 'row' }, field('Grace period (minutes)', h('input', { name: 'grace', type: 'number', min: 0, max: 180, value: cs.lateGraceMinutes ?? 30, style: 'max-width:140px' }), 'Scanning up to this long after the start time still counts as on time.')),
-    h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save service times')));
+    h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save grace period'),
+      typeof go === 'function' && h('button', { type: 'button', class: 'btn ghost', onclick: () => go('services') }, icon('clock', { size: 14 }), 'Set service times in Services')));
 
   // ---- Clock-in device, offline edition: the PC asks the device for new scans itself, over the church's
   // own network (no internet needed), and files them as attendance. The password is kept on this PC and
@@ -447,7 +446,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
     ['church', 'Church', [
     churchCard,
     brandCard,
-    canManageChurch && h('div', { class: 'card' }, h('b', {}, 'Service times & lateness'), serviceTimesForm),
+    canManageChurch && h('div', { class: 'card' }, h('b', {}, 'Lateness'), serviceTimesForm),
     clockinCard,
     // Texts, online giving, WhatsApp, the phone check-in link and the clock-in device all need internet or a
     // public web address, which the one-PC offline edition does not have -- so it doesn't show them.

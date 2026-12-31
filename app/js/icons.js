@@ -45,6 +45,8 @@ const SHAPES = {
   chevronDown: [['path', { d: 'M6 9.5 12 15l6-5.5' }]],
   // Back to a list (a ministry's own page -> all ministries).
   chevronLeft: [['path', { d: 'M14.5 6 9 12l5.5 6' }]],
+  // Services tab (the church's weekly services).
+  clock: [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M12 7.5V12l3 2' }]],
   // Phone's bottom tab bar "More" tab (main.js's mobile-tabbar) — three solid dots rather than
   // the usual outline shapes, since a row of open circles reads as faint at this size.
   more: [['circle', { cx: 5, cy: 12, r: 1.8, fill: 'currentColor', stroke: 'none' }],

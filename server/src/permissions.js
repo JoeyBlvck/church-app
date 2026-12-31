@@ -3,6 +3,7 @@
 export const COLLECTIONS = [
   'members', 'households', 'ministries', 'attendance',
   'transactions', 'pledges', 'messages', 'ministryUpdates', 'programmes', 'registrations', 'accounts', 'funds', 'settings',
+  'services',
 ];
 
 // Collections a role may touch at all (leaders are further scoped by ministry).
@@ -25,11 +26,11 @@ const ACCESS = {
     write: ['transactions', 'pledges', 'accounts', 'funds'],
   },
   secretary: {
-    read: ['members', 'households', 'ministries', 'attendance', 'messages', 'ministryUpdates', 'programmes', 'registrations', 'settings'],
-    write: ['members', 'households', 'attendance', 'messages', 'ministryUpdates', 'programmes', 'registrations'],
+    read: ['members', 'households', 'ministries', 'attendance', 'messages', 'ministryUpdates', 'programmes', 'registrations', 'settings', 'services'],
+    write: ['members', 'households', 'attendance', 'messages', 'ministryUpdates', 'programmes', 'registrations', 'services'],
   },
   leader: {
-    read: ['members', 'ministries', 'attendance', 'transactions', 'ministryUpdates', 'messages', 'programmes', 'registrations', 'settings'],
+    read: ['members', 'ministries', 'attendance', 'transactions', 'ministryUpdates', 'messages', 'programmes', 'registrations', 'settings', 'services'],
     write: ['members', 'attendance', 'transactions', 'ministryUpdates'],
   },
 };
@@ -49,6 +50,7 @@ function leaderCanSee(user, collection, data) {
   if (collection === 'programmes') return true; // church-wide calendar, not ministry-specific
   if (collection === 'registrations') return true; // who's signed up for a church-wide programme
   if (collection === 'settings') return true; // church-wide profile (logo, motto, location…)
+  if (collection === 'services') return true; // the church's weekly services (Sunday service, Bible studies…)
   if (collection === 'members') {
     return (data.ministryIds ?? []).some((m) => mine.includes(m));
   }

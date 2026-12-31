@@ -46,12 +46,12 @@ if (isLocalEdition && 'serviceWorker' in navigator) {
 // Screens per role. The server enforces the same rules on sync; hiding screens is only convenience.
 // Order matters here: it's the sidebar's display order, grouped to match GROUP below (each
 // role's list keeps same-group tabs contiguous so the nav-title section headers don't repeat).
-const ALL = ['dashboard', 'members', 'ministries', 'attendance', 'announcements', 'programmes', 'staff', 'finance', 'reports', 'settings'];
+const ALL = ['dashboard', 'services', 'members', 'ministries', 'attendance', 'announcements', 'programmes', 'staff', 'finance', 'reports', 'settings'];
 const TABS = {
   owner: ALL, admin: ALL,
-  secretary: ['dashboard', 'members', 'ministries', 'attendance', 'announcements', 'programmes', 'reports', 'settings'],
+  secretary: ['dashboard', 'services', 'members', 'ministries', 'attendance', 'announcements', 'programmes', 'reports', 'settings'],
   treasurer: ['dashboard', 'finance', 'reports', 'settings'],
-  leader: ['ministries', 'members', 'attendance', 'finance', 'settings'],
+  leader: ['services', 'ministries', 'members', 'attendance', 'finance', 'settings'],
 };
 // 'staff' stays a real, reachable tab (Settings has its own "Manage staff" button that
 // navigates to it via go('staff')) but is left out of SIDEBAR below — moved off the main nav
@@ -62,8 +62,8 @@ const SIDEBAR_HIDDEN = ['staff'];
 // role has — "Home, Members, Finance, Settings" for a role that has all four (owner/admin),
 // fewer of them (plus filler tabs) for a role missing one, such as leader having no dashboard.
 const MOBILE_PRIMARY_PRIORITY = ['dashboard', 'members', 'finance', 'settings'];
-const LABEL = { dashboard: 'Home', members: 'Members', ministries: 'Ministries', attendance: 'Attendance', finance: 'Finance', announcements: 'Notices', programmes: 'Programmes', reports: 'Reports', staff: 'Staff', settings: 'Settings' };
-const ICON = { dashboard: 'home', members: 'members', ministries: 'church', attendance: 'attendance', finance: 'finance', announcements: 'notices', programmes: 'calendar', reports: 'reports', staff: 'staff', settings: 'settings' };
+const LABEL = { dashboard: 'Home', services: 'Services', members: 'Members', ministries: 'Ministries', attendance: 'Attendance', finance: 'Finance', announcements: 'Notices', programmes: 'Programmes', reports: 'Reports', staff: 'Staff', settings: 'Settings' };
+const ICON = { dashboard: 'home', services: 'clock', members: 'members', ministries: 'church', attendance: 'attendance', finance: 'finance', announcements: 'notices', programmes: 'calendar', reports: 'reports', staff: 'staff', settings: 'settings' };
 // Each tab's view module is fetched only the first time that tab is actually opened, not all
 // at once on startup — with no bundler, every statically-imported module here used to be its
 // own blocking network request before the app could even show the login screen or Dashboard.
@@ -71,6 +71,7 @@ const ICON = { dashboard: 'home', members: 'members', ministries: 'church', atte
 // switching back to a tab already visited this session resolves instantly with no re-fetch.
 const VIEW_MODULES = {
   dashboard: ['./views/dashboard.js', 'dashboardView'],
+  services: ['./views/services.js', 'servicesView'],
   members: ['./views/members.js', 'membersView'],
   ministries: ['./views/ministries.js', 'ministriesView'],
   attendance: ['./views/attendance.js', 'attendanceView'],
@@ -90,7 +91,7 @@ async function loadView(t) {
 // "Money", not "Finance": a group header reading "Finance" right above a tab labelled
 // "Finance" broke a `nav >> text=Finance` lookup in e2e/walkthrough.py (two matches) — and
 // looked redundant to a person reading the sidebar, too.
-const GROUP = { dashboard: 'Main', members: 'People', ministries: 'People', attendance: 'People', announcements: 'People', programmes: 'People', staff: 'People', finance: 'Money', reports: 'Money', settings: 'System' };
+const GROUP = { dashboard: 'Main', services: 'Main', members: 'People', ministries: 'People', attendance: 'People', announcements: 'People', programmes: 'People', staff: 'People', finance: 'Money', reports: 'Money', settings: 'System' };
 
 // A background sync's render() rebuilds the current tab's content from scratch — fine for most
 // views, but one that keeps a live form directly in the page rather than tucked inside a
@@ -346,7 +347,8 @@ async function renderScreen() {
     return resetToken ? renderResetPassword(resetToken) : renderLogin();
   }
   const tabs = TABS[user.role];
-  if (!tabs.includes(tab)) setTab(tabs[0]);
+  // A role's first screen: Home, or a ministry leader's own ministry (their menu starts with Services).
+  if (!tabs.includes(tab)) setTab(tabs.includes('dashboard') ? 'dashboard' : tabs.includes('ministries') ? 'ministries' : tabs[0]);
   // programmes/notices are only pulled for the top-bar search when the signed-in role can
   // actually open those tabs — same gating the search dropdown itself uses below, so a role
   // like treasurer (no Programmes/Notices tab) never even fetches records it can't navigate to.
@@ -431,7 +433,7 @@ async function renderScreen() {
   for (const t of tabs) {
     if (SIDEBAR_HIDDEN.includes(t)) continue; // still a real, reachable tab — just not a top-level nav link (see SIDEBAR_HIDDEN)
     if (GROUP[t] !== lastGroup) { navItems.push(h('div', { class: 'nav-title' }, GROUP[t])); lastGroup = GROUP[t]; }
-    navItems.push(h('button', { class: t === tab ? 'on' : '', onclick: async () => { if (t === 'ministries') (await import('./views/ministries.js')).closeMinistryPage(); setTab(t); render(); } }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', {}, LABEL[t])));
+    navItems.push(h('button', { class: t === tab ? 'on' : '', onclick: async () => { if (t === 'ministries') (await import('./views/ministries.js')).closeMinistryPage(); if (t === 'services') (await import('./views/services.js')).closeServicePage(); setTab(t); render(); } }, h('span', { class: 'ico' }, icon(ICON[t])), h('span', {}, LABEL[t])));
   }
   // Phone's own bottom tab bar (see .mobile-tabbar in style.css) — capped at four primary tabs
   // plus a "More" panel for whatever's left, rather than the sidebar's full button list laid

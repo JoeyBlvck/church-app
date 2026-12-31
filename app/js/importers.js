@@ -419,8 +419,22 @@ export function dayNameFor(dateStr) {
   return DAY_NAMES[new Date(`${dateStr}T00:00:00Z`).getUTCDay()];
 }
 
-export function attendanceTargetForDay(dateStr, ministries, { sundayService = 'Sunday service' } = {}) {
+// ---- weekly services (the Services tab: "Sunday service", "Tuesday Bible studies", ...) ----
+// Each is { id, name, day: 'Tuesday', start: '18:00', end?, place?, leader?, active }. A day with
+// a church-wide service files that day's clock-in scans under it (whole church, not a ministry),
+// and its start time decides who is late. A day with more than one uses the earliest.
+const validTime = (t) => typeof t === 'string' && /^\d{1,2}:\d{2}$/.test(t.trim());
+export const isActiveService = (s) => !!s && s.active !== false && DAY_NAMES.includes(s.day) && !!String(s.name ?? '').trim();
+export function servicesOnDay(dayOrDate, services = []) {
+  const day = DAY_NAMES.includes(dayOrDate) ? dayOrDate : dayNameFor(dayOrDate);
+  return (services ?? []).filter((s) => isActiveService(s) && s.day === day)
+    .sort((a, b) => (validTime(a.start) ? a.start.padStart(5, '0') : '99:99').localeCompare(validTime(b.start) ? b.start.padStart(5, '0') : '99:99') || a.name.localeCompare(b.name));
+}
+
+export function attendanceTargetForDay(dateStr, ministries, { sundayService = 'Sunday service', services = [] } = {}) {
   const day = dayNameFor(dateStr);
+  const [svc] = servicesOnDay(dateStr, services);
+  if (svc) return { ministryId: undefined, service: svc.name, serviceId: svc.id };
   if (day === 'Sunday') return { ministryId: undefined, service: sundayService };
   const meeting = ministries.filter((m) => meetDaysOf(m).includes(day));
   if (!meeting.length) return null;
@@ -450,8 +464,11 @@ export function parseClockMinutes(value) {
   return h * 60 + min + sec / 60;
 }
 
-// The start time ("HH:MM") the church set for the weekday of dateStr, or null.
-export function serviceStartFor(dateStr, serviceTimes) {
+// The start time ("HH:MM") for the weekday of dateStr, or null: the day's first weekly service with a
+// start time (Services tab), else the older one-time-per-weekday setting (Settings -> Service times).
+export function serviceStartFor(dateStr, serviceTimes, services = []) {
+  const svc = servicesOnDay(dateStr, services).find((s) => validTime(s.start));
+  if (svc) return svc.start.trim();
   const v = serviceTimes?.[dayNameFor(dateStr).toLowerCase()];
   return typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v.trim()) ? v.trim() : null;
 }

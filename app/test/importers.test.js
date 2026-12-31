@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowsToMemberRecords, normalizePhone, isValidEmail, matchMemberRow, planMemberImport, extractAttendanceEntries, matchIdentifier, planAttendanceImport,
+import { rowsToMemberRecords, normalizePhone, isValidEmail, servicesOnDay, isActiveService, matchMemberRow, planMemberImport, extractAttendanceEntries, matchIdentifier, planAttendanceImport,
   looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, dayNameFor, attendanceTargetForDay, parseClockMinutes, serviceStartFor, mergeArrivals,
   parseDateLoose, splitMinistryNames, matchMinistry, prettyMinistryName } from '../js/importers.js';
 
@@ -365,4 +365,23 @@ test('normalizePhone and isValidEmail (used when fixing an upload)', () => {
   assert.equal(isValidEmail('kofi@gmail.com'), true);
   assert.equal(isValidEmail('kofi@gmail'), false);
   assert.equal(isValidEmail('kofigmail.com'), false);
+});
+
+test('weekly services decide where a day\'s clock-in scans go and when lateness starts', () => {
+  const services = [
+    { id: 's1', name: 'Sunday service', day: 'Sunday', start: '08:00' },
+    { id: 's2', name: 'Tuesday Bible studies', day: 'Tuesday', start: '18:00' },
+    { id: 's3', name: 'Early prayer', day: 'Tuesday', start: '6:00' },
+    { id: 's4', name: 'Old Friday vigil', day: 'Friday', start: '21:00', active: false },
+  ];
+  const ministries = [{ id: 'm1', name: 'Choir', meetDays: ['Friday'] }];
+  // 2026-12-29 is a Tuesday, 2027-01-01 a Friday, 2027-01-03 a Sunday, 2027-01-04 a Monday
+  assert.deepEqual(attendanceTargetForDay('2026-12-29', ministries, { services }), { ministryId: undefined, service: 'Early prayer', serviceId: 's3' }); // earliest that day
+  assert.equal(serviceStartFor('2026-12-29', {}, services), '6:00');
+  assert.deepEqual(attendanceTargetForDay('2027-01-01', ministries, { services }), { ministryId: 'm1', service: 'Choir meeting' }); // paused service -> the ministry
+  assert.equal(attendanceTargetForDay('2027-01-03', ministries, { services }).serviceId, 's1');
+  assert.equal(attendanceTargetForDay('2027-01-04', ministries, { services }), null); // nothing on Mondays
+  assert.equal(serviceStartFor('2027-01-04', { monday: '17:00' }, services), '17:00'); // the old Settings time still works where no service has one
+  assert.deepEqual(servicesOnDay('Tuesday', services).map((x) => x.id), ['s3', 's2']);
+  assert.equal(isActiveService(services[3]), false);
 });
