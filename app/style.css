@@ -456,6 +456,28 @@ label.check { display:inline-flex; gap:6px; align-items:center; margin:4px 14px 
 .grid-cell:hover { background:var(--pill); }
 .grid-cell.paid { color:var(--ok); font-weight:650; background:color-mix(in srgb, var(--ok) 9%, transparent); }
 .grid-cell.missed { color:var(--mute); }
+/* Reports (views/reports.js): period picker, figures, per-member reports. */
+.period-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+.period-control { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.period-control input, .period-control select { width:auto; min-height:38px; padding:7px 10px; }
+.period-control select { padding-right:30px; }
+.period-pair { display:flex; gap:6px; }
+.rep-stats { margin-bottom:14px; }
+.rep-title { margin:2px 0 12px; font-size:18px; }
+.reports .card h4 { margin:0 0 10px; font-size:15px; }
+.reports .card .bar h4 { margin:0; }
+.reports .card .bar { flex-wrap:wrap; gap:8px; }
+.reports .card .bar input[type=search], .reports .card .bar select { width:auto; min-width:180px; min-height:38px; padding-top:7px; padding-bottom:7px; }
+.reports td.num, .reports th.num { text-align:right; font-variant-numeric:tabular-nums; }
+.rep-person { display:flex; align-items:center; gap:14px; margin:4px 0 14px; }
+.rep-person h3 { margin:0 0 2px; }
+.rep-register { padding:10px 0; border-bottom:1px solid var(--line); }
+.rep-register:last-child { border-bottom:0; }
+.rep-names { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0 0; }
+.rate { display:inline-block; min-width:48px; text-align:center; padding:2px 8px; border-radius:99px; font-weight:700; font-size:12.5px; }
+.rate.good { background:var(--ok-bg, color-mix(in srgb, var(--ok) 14%, transparent)); color:var(--ok); }
+.rate.mid { background:color-mix(in srgb, var(--warn-ink, #b45309) 14%, transparent); color:var(--warn-ink, #b45309); }
+.rate.low { background:var(--bad-bg); color:var(--bad); }
 .list-more { display:flex; align-items:center; justify-content:center; gap:12px; margin:14px 0 2px; }
 .saved-backups { margin-top:18px; } .saved-backups > b { display:block; margin-bottom:6px; }
 .filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }

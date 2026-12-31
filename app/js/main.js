@@ -450,6 +450,11 @@ async function renderScreen() {
     SUBS.ministries = { items: ordered.map((m) => ({ key: m.id, label: m.name, child: isSub(m) })),
       current: tab === 'ministries' ? mod.currentMinistryId() : null, open: (id) => mod.openMinistryPage(id) };
   }
+  if (tabs.includes('reports')) {
+    const rep = await import('./views/reports.js');
+    const list = rep.reportSectionsFor(user);
+    if (list.length > 1) SUBS.reports = { items: list, current: tab === 'reports' ? rep.currentReportsSection() : null, open: (k) => rep.setReportsSection(k) };
+  }
   if (tabs.includes('services')) {
     const all = await repo.list('services').catch(() => []);
     const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
