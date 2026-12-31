@@ -8,6 +8,18 @@ const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDa
 // The date its sessions start: a yearly programme's next date, otherwise its own date.
 export const programmeFrom = (p) => (p.recurring ? dateKey(nextOccurrence(p.date, true)) : p.date);
 export const sessionDaysOf = (p) => Math.min(31, Math.max(1, Math.round(Number(p.sessionDays) || 1)));
+const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weekdayOf = (iso) => WEEK[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+// The dates it is held on: "Runs for N days" counts the days ticked under "Held on" (Mon to Sun), from its
+// date on: 3 days with Wed, Fri and Sun ticked is the first Wednesday, Friday and Sunday. Nothing ticked
+// (programmes saved before) means N days in a row.
+export function programmeDates(p) {
+  const from = programmeFrom(p), n = sessionDaysOf(p), days = p.heldDays?.length ? p.heldDays : null;
+  if (!from) return [];
+  const out = [];
+  for (let i = 0; out.length < n && i < n * 7 + 7; i++) { const d = addDays(from, i); if (!days || days.includes(weekdayOf(d))) out.push(d); }
+  return out;
+}
 
 // Make the linked special week match the programme (or take it away when the box is unticked).
 // Returns the programme with its serviceId set or cleared; the caller saves it.
@@ -18,10 +30,12 @@ export async function linkProgrammeSession(repo, p, services) {
     if (linked && (linked.to ?? '') >= today()) await repo.remove('services', linked.id);
     return { ...p, serviceId: undefined };
   }
-  const from = programmeFrom(p);
+  const dates = programmeDates(p);
+  const from = dates[0] ?? programmeFrom(p);
   // A yearly programme whose linked week was last year's gets a new one, so last year's register stays with it.
   const fresh = !linked || (p.recurring && (linked.to ?? '') < from && (linked.from ?? '').slice(0, 4) !== from.slice(0, 4));
-  const rec = { ...(fresh ? {} : linked), kind: 'special', name: p.name, from, to: addDays(from, sessionDaysOf(p) - 1), days: undefined,
+  const held = p.heldDays?.length && p.heldDays.length < 7 ? WEEK.filter((d) => p.heldDays.includes(d)) : undefined;
+  const rec = { ...(fresh ? {} : linked), kind: 'special', name: p.name, from, to: dates[dates.length - 1] ?? from, days: held,
     start: p.start || undefined, end: p.end || undefined, sessions: p.sessions?.length ? p.sessions : undefined, place: p.location || undefined, description: p.notes || undefined,
     active: true, programmeId: p.id };
   const id = await repo.save('services', rec);

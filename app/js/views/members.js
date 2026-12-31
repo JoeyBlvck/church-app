@@ -275,7 +275,36 @@ export async function membersView(ctx) {
     if (ids.includes(selectedMemberId)) selectedMemberId = null;
     toast(`${ids.length} member${ids.length === 1 ? '' : 's'} removed`); rerender();
   };
+  // ---- export only the members ticked, with the details picked ----
+  const EXPORT_FIELDS = [
+    ['phone', 'Phone', (m) => m.phone ?? ''], ['phone2', 'Other phone', (m) => m.phone2 ?? ''], ['email', 'Email', (m) => m.email ?? ''],
+    ['gender', 'Gender', (m) => (m.gender ? m.gender[0].toUpperCase() + m.gender.slice(1) : '')], ['birthday', 'Birthday', (m) => (m.birthday ? fmtDate(m.birthday) : '')],
+    ['status', 'Status', (m) => (m.status ? m.status[0].toUpperCase() + m.status.slice(1) : '')], ['ministries', 'Ministries', (m) => (m.ministryIds ?? []).map((i) => mName[i]).filter(Boolean).join(', ')],
+    ['deviceUserId', 'Clock-in ID', (m) => m.deviceUserId ?? ''], ['household', 'Family', (m) => hName[m.householdId] ?? ''],
+    ['address', 'Where they stay', (m) => m.address ?? ''], ['occupation', 'Occupation', (m) => m.occupation ?? ''], ['joined', 'Joined', (m) => (m.joined ? fmtDate(m.joined) : '')],
+  ];
+  const exportPicked = (ids) => {
+    const people = members.filter((m) => ids.includes(m.id)).sort(byName);
+    const boxes = EXPORT_FIELDS.map(([k, label]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: ['phone', 'ministries', 'status'].includes(k) }), ' ', label));
+    const cols = () => EXPORT_FIELDS.filter(([k]) => boxes.find((b) => b.querySelector('input').value === k).querySelector('input').checked);
+    const sheet = () => { const c = cols(); return [['Name', ...c.map(([, l]) => l)], ...people.map((m) => [m.name, ...c.map(([, , get]) => get(m))])]; };
+    const printIt = () => {
+      const [head, ...rows] = sheet();
+      const pm = modal(`Members (${people.length})`, h('div', {}, pdfHeader(churchName, cs, `Members (${people.length})`, null, user.name),
+        h('table', { class: 'export-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'No.'), head.map((x) => h('th', {}, x)))),
+          h('tbody', {}, rows.map((r, i) => h('tr', {}, h('td', {}, i + 1), r.map((x) => h('td', {}, x)))))),
+        h('p', { class: 'actions noprint' }, h('button', { class: 'btn', onclick: () => printPage({ classes: ['printing-modal'] }) }, icon('print', { size: 15 }), 'Print / save as PDF'),
+          h('button', { class: 'btn ghost', onclick: () => pm.close() }, 'Close'))), { xwide: true });
+    };
+    const dlg = modal(`Export ${people.length} member${people.length === 1 ? '' : 's'}`, h('div', {},
+      h('p', { class: 'hint' }, `Only the ${people.length === 1 ? 'member' : `${people.length} members`} you ticked. Choose what to include with each name:`),
+      h('div', { class: 'day-checks export-fields' }, boxes),
+      h('p', { class: 'actions' },
+        h('button', { class: 'btn', onclick: () => { download(`members-selected-${today()}.csv`, toCsv(sheet()), 'text/csv'); toast(`${people.length} member${people.length === 1 ? '' : 's'} exported`); dlg.close(); } }, icon('download', { size: 15 }), 'Download spreadsheet'),
+        h('button', { class: 'btn ghost', onclick: () => { dlg.close(); printIt(); } }, icon('print', { size: 15 }), 'Print / save as PDF'))));
+  };
   const sel = canWrite ? bulkBar([
+    { label: 'Export', run: exportPicked },
     { label: 'Change status', run: bulkChangeStatus },
     { label: 'Add to ministry', run: (ids) => bulkMinistryChange(ids, 'add') },
     { label: 'Remove from ministry', run: (ids) => bulkMinistryChange(ids, 'remove') },

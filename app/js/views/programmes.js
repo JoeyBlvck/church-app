@@ -6,7 +6,7 @@ import { icon } from '../icons.js';
 import { fmtTime } from '../ui.js';
 import { sessionsEditor, timesLabel } from '../sessions.js';
 import { DAY_NAMES } from '../importers.js';
-import { linkProgrammeSession, rollYearlyProgrammes, sessionDaysOf } from '../programme-link.js';
+import { linkProgrammeSession, rollYearlyProgrammes, sessionDaysOf, programmeDates } from '../programme-link.js';
 
 const REG_STATUSES = ['registered', 'attended', 'cancelled'];
 const REG_LABEL = { registered: 'Registered', attended: 'Attended', cancelled: 'Cancelled' };
@@ -151,7 +151,7 @@ export async function programmesView({ repo, user, members, rerender, go }) {
         h('div', { class: 'actions' }, actions)),
       p.notes && h('p', {}, p.notes),
       p.takeAttendance && h('div', { class: 'prog-takes' }, icon('clock', { size: 15 }),
-        h('span', {}, `Takes attendance${p.sessions?.length ? `: ${timesLabel(p)}` : p.start ? ` from ${fmtTime(p.start)}` : ''}${sessionDaysOf(p) > 1 ? `, for ${sessionDaysOf(p)} days` : ''}. Clock-in on ${sessionDaysOf(p) > 1 ? 'those days' : 'that day'} counts for it.`),
+        h('span', {}, `Takes attendance${p.sessions?.length ? `: ${timesLabel(p)}` : p.start ? ` from ${fmtTime(p.start)}` : ''}${sessionDaysOf(p) > 1 ? `, for ${sessionDaysOf(p)} days${p.heldDays?.length && p.heldDays.length < 7 ? ` (${p.heldDays.map((d) => d.slice(0, 3)).join(', ')})` : ''}` : ''}. Clock-in on ${sessionDaysOf(p) > 1 ? 'those days' : 'that day'} counts for it.`),
         p.serviceId && go && h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => { const s = await import('./services.js'); s.openServicePage(p.serviceId); go('services'); } }, 'See its attendance')),
       counts, regList].filter(Boolean));
   };
@@ -193,17 +193,26 @@ export async function programmesView({ repo, user, members, rerender, go }) {
 
   const editForm = (p = {}) => {
     // The weekdays its days fall on (a Friday to Monday convention: Fri, Sat, Sun, Mon), for the sessions' "Held on".
-    const weekdaysOf = (date, n) => { if (!date) return []; const out = []; for (let i = 0; i < Math.min(n, 7); i++) { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() + i); out.push(DAY_NAMES[d.getDay()]); } return out; };
-    const times = sessionsEditor({ start: p.start, end: p.end, sessions: p.sessions, dayChoices: weekdaysOf(p.date, sessionDaysOf(p)), graceMinutes: grace });
+    // "Held on": Monday to Sunday, always all seven, to tick the days it is held. Until someone ticks a box
+    // the ticks follow its date and "Runs for" (a 3-day convention from Friday: Fri, Sat, Sun).
+    const MON_FIRST = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const weekdaysOf = (date, n) => { if (!date) return []; const out = new Set(); for (let i = 0; i < Math.min(n, 7); i++) { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() + i); out.add(DAY_NAMES[d.getDay()]); } return MON_FIRST.filter((x) => out.has(x)); };
+    let heldTouched = !!p.heldDays?.length;
+    const heldStart = p.heldDays?.length ? p.heldDays : weekdaysOf(p.date, sessionDaysOf(p));
+    const heldBoxes = MON_FIRST.map((d) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'heldDays', value: d, checked: heldStart.includes(d) }), ' ', d.slice(0, 3)));
+    const ticked = () => heldBoxes.map((l) => l.querySelector('input')).filter((x) => x.checked).map((x) => x.value);
+    const datesHint = h('div', { class: 'hint' });
+    const times = sessionsEditor({ start: p.start, end: p.end, sessions: p.sessions, dayChoices: heldStart, graceMinutes: grace });
     const dlg = modal(p.id ? 'Edit programme' : 'New programme', h('form', { onsubmit: async (e) => {
       e.preventDefault(); const f = e.target;
       const take = f.elements.takeAttendance.checked;
+      if (take && !ticked().length) return toast('Tick at least one day it is held on.', 'err');
       const t = take ? times.read() : { start: p.start, end: p.end, sessions: p.sessions };
       if (t.error) return toast(t.error, 'err');
       const rec = { ...p, name: val(f, 'name'), date: val(f, 'date'), recurring: f.elements.recurring.checked,
         location: val(f, 'location'), notes: val(f, 'notes'), takeAttendance: take,
         start: t.start, end: t.end, sessions: t.sessions,
-        sessionDays: take ? sessionDaysOf({ sessionDays: val(f, 'sessionDays') }) : p.sessionDays };
+        sessionDays: take ? sessionDaysOf({ sessionDays: val(f, 'sessionDays') }) : p.sessionDays, heldDays: take ? ticked() : p.heldDays };
       try {
         delete rec.occ; delete rec.days;
         const id = await repo.save('programmes', rec); rec.id = rec.id ?? id;
@@ -221,7 +230,8 @@ export async function programmesView({ repo, user, members, rerender, go }) {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'takeAttendance', checked: !!p.takeAttendance }), 'Take attendance and clock-in for this programme'),
       h('div', { class: 'prog-session' },
         h('p', { class: 'hint' }, 'Clock-in scans on its dates count for this programme instead of the usual service, and its start time decides who is late. It shows in Services under Special weeks.'),
-        h('div', { class: 'row' }, field('Runs for (days)', h('input', { name: 'sessionDays', type: 'number', min: 1, max: 31, value: p.sessionDays ?? 1 }), 'e.g. 4 for a Friday to Monday convention')),
+        h('div', { class: 'row' }, field('Runs for (days)', h('input', { name: 'sessionDays', type: 'number', min: 1, max: 31, value: p.sessionDays ?? 1 }), 'How many days it is held on')),
+        field('Held on', h('div', { class: 'day-checks held-days' }, heldBoxes), datesHint),
         times.el),
       h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save'),
         p.id && h('button', { type: 'button', class: 'btn del', onclick: async () => {
@@ -229,8 +239,16 @@ export async function programmesView({ repo, user, members, rerender, go }) {
     const box = dlg.el?.querySelector('.prog-session'), tick = dlg.el?.querySelector('input[name=takeAttendance]');
     if (box && tick) { box.hidden = !tick.checked; tick.addEventListener('change', () => { box.hidden = !tick.checked; }); }
     const form = dlg.el?.querySelector('form');
-    const redays = () => times.setDayChoices(weekdaysOf(form.elements.date.value, sessionDaysOf({ sessionDays: form.elements.sessionDays.value })));
-    form?.elements.date.addEventListener('change', redays); form?.elements.sessionDays.addEventListener('input', redays);
+    const redays = () => {
+      const date = form.elements.date.value, n = sessionDaysOf({ sessionDays: form.elements.sessionDays.value });
+      if (!heldTouched) { const auto = weekdaysOf(date, n); heldBoxes.forEach((l) => { const x = l.querySelector('input'); x.checked = auto.includes(x.value); }); }
+      times.setDayChoices(ticked());
+      // The actual dates, so it is plain what "Runs for" and the ticks add up to.
+      const ds = date ? programmeDates({ date, recurring: form.elements.recurring.checked, sessionDays: n, heldDays: ticked() }) : [];
+      datesHint.textContent = ds.length ? `Dates: ${ds.map((d) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })).join(', ')}` : '';
+    };
+    heldBoxes.forEach((l) => l.querySelector('input').addEventListener('change', () => { heldTouched = true; redays(); }));
+    form?.elements.date.addEventListener('change', redays); form?.elements.sessionDays.addEventListener('input', redays); form?.elements.recurring.addEventListener('change', redays); redays();
   };
 
   // Export CSV / PDF — the whole calendar (upcoming and past), each programme's own

@@ -1,5 +1,6 @@
 import { h, ministryChoices, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, barChart, attendanceCount, attendanceChecklist, bulkBar, sum, download, toCsv, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
+import { isLocalEdition } from '../config.js';
 import { parseCSV } from '../csv.js';
 import { importAttendanceRows, readAttendanceFile } from '../attendance-import.js';
 import { isXlsx, readXlsx } from '../xlsx.js';
@@ -26,7 +27,7 @@ let expandedDates = new Set();
 // that's deliberate: the filter reflects the calendar, not a label.
 let dayGroup = 'all';
 
-export async function attendanceView({ repo, user, ministries, members, rerender, initialMinistryId = '' }) {
+export async function attendanceView({ repo, user, ministries, members, rerender, sync, initialMinistryId = '' }) {
   const [recsRaw, churchName, settingsList, servicesRaw] = await Promise.all([repo.list('attendance'), repo.churchName(), repo.list('settings'), repo.list('services').catch(() => [])]);
   const weekly = servicesRaw.filter(isActiveService); // Services tab: names for the form
   // (clock-in imports get the whole list, special weeks included -- see attendanceTargetForDay)
@@ -40,6 +41,7 @@ export async function attendanceView({ repo, user, ministries, members, rerender
   // leaders/admins can now read those for members who belong to this ministry (permissions.js).
   let ministryFilter = !isLeader ? initialMinistryId : '';
 
+  const canPollDevice = isLocalEdition && ['owner', 'admin', 'secretary'].includes(user.role);
   const takeForm = (rec = {}) => {
     const checklist = attendanceChecklist(roster, rec);
     const ministrySel = h('select', { name: 'ministryId' }, !isLeader && h('option', { value: '' }, 'Whole church'), opts(ministryChoices(ministries), rec.ministryId));
@@ -73,12 +75,46 @@ export async function attendanceView({ repo, user, ministries, members, rerender
       suggested = next;
       checklist.only(mid ? membersOf(mid) : null);
     };
+    // Ticks already made here are not saved by an upload: ask first.
+    const leaveTicks = async () => { const c = checklist.counts(); return !(c.present + c.late + c.excused) || confirmDialog('The names ticked here are not saved yet. Continue without them?', 'Continue'); };
+    const uploadIn = h('input', { type: 'file', accept: '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', style: 'display:none', onchange: async (e) => {
+      const file = e.target.files[0]; e.target.value = ''; if (!file || !(await leaveTicks())) return;
+      let rows;
+      try { rows = await readAttendanceFile(file); }
+      catch (ex) { return toast(`Could not read “${file.name}”: ${ex.message} Save it from Excel as .xlsx or CSV and try again.`, 'err'); }
+      // A clock-in file files every day it covers by itself; a plain list goes on this register (its date, service and ministry).
+      const target = { service: svc.value.trim() || suggested, ...(f.elements.ministryId.value && { ministryId: f.elements.ministryId.value }) };
+      const r = await importAttendanceRows(rows, { repo, members, ministries, services: servicesRaw, cs, recs: [...recs], date: f.elements.date.value || today(), target });
+      toast(r.message, r.ok ? 'ok' : 'err');
+      if (r.ok) { dlg.close(); rerender(); }
+    } });
+    const pollDevice = async (btn) => {
+      if (!(await leaveTicks())) return;
+      btn.disabled = true; btn.lastChild.textContent = 'Checking the device…';
+      try {
+        const st = await repo.clockinPoll();
+        if (!st.configured) toast('The clock-in device is not set up yet. Set it up in Settings → Church → Clock-in device.', 'err');
+        else if (st.lastError) toast(st.lastError, 'err');
+        else {
+          await sync?.();
+          toast(st.recordedNow ? `${st.recordedNow} new arrival${st.recordedNow === 1 ? '' : 's'} brought in from the clock-in device.` : 'Checked the clock-in device: no new scans since the last check.');
+          dlg.close(); rerender(); return;
+        }
+      } catch (ex) { toast(ex.message, 'err'); }
+      btn.disabled = false; btn.lastChild.textContent = 'The clock-in device now';
+    };
     const f = h('form', { onsubmit: async (e) => {
       e.preventDefault();
       const { presentIds, lateIds, excusedIds } = checklist.result();
       await repo.save('attendance', { ...rec, date: val(f, 'date'), service: val(f, 'service'), ministryId: val(f, 'ministryId') || undefined, presentIds, lateIds, excusedIds, extra: Number(val(f, 'extra')) || 0 });
       dlg.close(); toast('Attendance saved'); rerender();
     } },
+      // Instead of ticking names: upload a file, or bring in what the clock-in device has recorded.
+      !rec.id && h('div', { class: 'take-other' },
+        h('span', { class: 'hint' }, 'Or fill it in from:'),
+        h('button', { type: 'button', class: 'btn ghost sm', onclick: () => uploadIn.click() }, icon('upload', { size: 14 }), 'A spreadsheet or clock-in file'),
+        canPollDevice && h('button', { type: 'button', class: 'btn ghost sm', onclick: (e) => pollDevice(e.currentTarget) }, icon('clock', { size: 14 }), 'The clock-in device now'),
+        uploadIn),
       h('datalist', { id: 'svc-list' }, [...new Set([...servicesRaw.filter(isSpecialWeek).flatMap((s) => (s.sessions?.length ? s.sessions.map((x) => sessionServiceName(s, x)) : [s.name])), ...weekly.map((s) => s.name), ...SERVICES])].map((s) => h('option', { value: s }))),
       h('div', { class: 'row' }, field('Date', h('input', { name: 'date', type: 'date', value: rec.date ?? today(), required: true })), field('Service / meeting', svc),
         field('For', ministrySel), field('Extra headcount', h('input', { name: 'extra', type: 'number', min: 0, value: rec.extra ?? 0 }), 'Visitors or children not on the register')),

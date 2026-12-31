@@ -1588,3 +1588,9 @@ button.hint.warn-text.link-btn { text-align:left; text-decoration:underline; col
 ul.session-late { margin:4px 0 0; padding-left:18px; }
 @media (max-width:520px) { .sessions-list.many .session-row { grid-template-areas:'name name remove' 'start start start' 'end end end' 'days days days'; } }
 
+/* Take attendance: fill it in from a file or the clock-in device instead of ticking names */
+.take-other { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--primary) 6%, transparent); }
+/* Members -> Export (ticked members): the details to include, and the printable list */
+.export-fields { margin:8px 0 14px; }
+.export-table { width:100%; font-size:13px; }
+.export-table td, .export-table th { padding:6px 8px; }

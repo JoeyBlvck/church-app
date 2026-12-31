@@ -1154,14 +1154,16 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
   // ---- clock-in device (offline edition only; see clockin.js) ----
   // Same audience as backups: the device login is a credential, and the settings decide what
   // counts as attendance.
-  function clockinAuth(req) {
+  // Setting the device up is for the super admin and admins; the secretary, who takes attendance, may
+  // also check it for new scans and see whether it is set up (`use`).
+  function clockinAuth(req, { use = false } = {}) {
     if (!clockin) throw new HttpError(404, 'not found'); // hosted server: the bridge program does this job
     const u = auth(req);
-    if (!['owner', 'admin'].includes(u.role)) throw new HttpError(403, 'forbidden');
+    if (!['owner', 'admin', ...(use ? ['secretary'] : [])].includes(u.role)) throw new HttpError(403, 'forbidden');
     return u;
   }
   const clockinRoutes = {
-    'GET /clockin/status': (req) => { clockinAuth(req); return clockin.status(); },
+    'GET /clockin/status': (req) => { clockinAuth(req, { use: true }); return clockin.status(); },
     'POST /clockin/config': (req, body) => {
       clockinAuth(req);
       try { clockin.setConfig(body); } catch (e) { throw new HttpError(400, e.message); }
@@ -1175,7 +1177,7 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
       clockinAuth(req);
       try { return { users: await clockin.enrolledUsers() }; } catch (e) { throw new HttpError(400, e.message); }
     },
-    'POST /clockin/poll': async (req) => { clockinAuth(req); return clockin.pollNow(); },
+    'POST /clockin/poll': async (req) => { clockinAuth(req, { use: true }); return clockin.pollNow(); },
     'POST /clockin/find': async (req) => { clockinAuth(req); return { devices: await (findDevicesImpl ?? (() => []))() }; },
   };
   Object.assign(routes, clockinRoutes);

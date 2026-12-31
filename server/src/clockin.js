@@ -180,10 +180,10 @@ export function createClockIn({ db, dataDir, fetchImpl = globalThis.fetch, now =
   // "can't reach the device" until morning); they are remembered for the Settings card to show.
   let timer = null, running = false, stopped = true;
   async function tick() {
-    if (running) return;
+    if (running) return null;
     running = true;
-    try { await pollOnce(); }
-    catch (e) { status.lastError = friendlyError(e, readConfig().host); log(`clock-in poll failed: ${e.message}`); }
+    try { return await pollOnce(); }
+    catch (e) { status.lastError = friendlyError(e, readConfig().host); log(`clock-in poll failed: ${e.message}`); return null; }
     finally { running = false; }
   }
   function schedule() {
@@ -202,7 +202,8 @@ export function createClockIn({ db, dataDir, fetchImpl = globalThis.fetch, now =
   function stop() { stopped = true; clearTimeout(timer); }
   function restart() { stop(); start(); }
 
-  async function pollNow() { await tick(); return getStatus(); }
+  // Checked on request (Settings, or Take attendance): also says how many new arrivals this check recorded.
+  async function pollNow() { const r = await tick(); return { ...getStatus(), recordedNow: r?.recorded ?? 0 }; }
 
   function getStatus() {
     const c = readConfig();

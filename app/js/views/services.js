@@ -65,7 +65,7 @@ export async function servicesView(args) {
   const todayIso = today();
   const fmtShort = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   const dateRange = (sp) => `${fmtShort(sp.from)} – ${fmtShort(sp.to)} ${sp.to.slice(0, 4)}`;
-  const daysLabel = (sp) => (sp.days?.length && sp.days.length < 7 ? DAY_NAMES.filter((d) => sp.days.includes(d)).map((d) => d.slice(0, 3)).join(', ') : 'Every day');
+  const daysLabel = (sp) => (sp.days?.length && sp.days.length < 7 ? [...DAY_NAMES.slice(1), DAY_NAMES[0]].filter((d) => sp.days.includes(d)).map((d) => d.slice(0, 3)).join(', ') : 'Every day'); // Monday first
   const whenLabel = (sp) => {
     if (sp.active === false) return 'Cancelled';
     if (todayIso >= sp.from && todayIso <= sp.to) return sp.from === sp.to ? 'Today' : 'On now'; // a one-day programme is "Today"

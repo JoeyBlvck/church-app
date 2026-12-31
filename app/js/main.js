@@ -357,6 +357,10 @@ async function renderScreen() {
   const user = await repo.user();
   if (!user) {
     arriving = true; // whoever signs in next gets their Home drawn as a fresh arrival
+    // Signed out (by the person, or by the app): no pop-up from the session that ended stays on top of
+    // the sign-in screen. Pop-ups live outside #app (see modal() in ui.js), so they are closed here.
+    document.querySelectorAll('.backdrop').forEach((b) => b.remove());
+    document.body.classList.remove('printing-modal');
     // A password-reset email links back here as /?resetToken=... — caught before the normal
     // login screen so following that link works the same whether or not this device happens to
     // already have a stale/expired session lying around.

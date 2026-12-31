@@ -82,13 +82,14 @@ async function importPlainList(rows, { repo, members, services, recs, date, targ
     t = sp ? { service: sessionServiceName(sp, first), serviceId: sp.id, ...(first?.key && { sessionKey: first.key }) }
       : weekly ? { service: weekly.name, serviceId: weekly.id } : { service: dayNameFor(date) === 'Sunday' ? 'Sunday service' : 'Attendance upload' };
   }
-  const existing = recs.find((r) => r.date === date && !r.ministryId && r.service === t.service)
-    ?? recs.find((r) => r.date === date && !r.ministryId && r.service === 'Attendance upload');
+  const mid = t.ministryId ?? undefined; // a ministry's own register (e.g. Choir meeting), else the church's
+  const existing = recs.find((r) => r.date === date && (r.ministryId ?? undefined) === mid && r.service === t.service)
+    ?? (mid ? null : recs.find((r) => r.date === date && !r.ministryId && r.service === 'Attendance upload'));
   // Someone already marked late stays late; someone marked excused who is on the list came after all.
   const lateIds = existing?.lateIds ?? [];
   const merged = new Set([...(existing?.presentIds ?? []), ...presentIds.filter((id) => !lateIds.includes(id))]);
   const excusedIds = (existing?.excusedIds ?? []).filter((id) => !merged.has(id));
-  await repo.save('attendance', { ...existing, date, service: existing?.service === 'Attendance upload' ? t.service : (existing?.service ?? t.service), ministryId: undefined,
+  await repo.save('attendance', { ...existing, date, service: existing?.service === 'Attendance upload' ? t.service : (existing?.service ?? t.service), ministryId: mid,
     ...(t.serviceId && { serviceId: t.serviceId }), ...(t.sessionKey && { sessionKey: t.sessionKey }), presentIds: [...merged], lateIds, excusedIds, extra: existing?.extra ?? 0 });
   let message = `${presentIds.length} marked present for ${t.service}`;
   if (unmatched.length) message += `, ${unmatched.length} not matched: ${unmatched.slice(0, 8).join(', ')}${unmatched.length > 8 ? '…' : ''}`;
