@@ -1,7 +1,7 @@
 import { h, ministryChoices, field, val, opts, byName, sum, money, today, fmtDate, monthKey, modal, confirmDialog, toast, download, toCsv, empty, barChart, signedAmount, pdfHeader, dateKey, printPage, nice, niceOpts, memberChoices, amountLooksRight } from '../ui.js';
 import { icon } from '../icons.js';
 import { givingRegister } from './giving.js';
-import { offertoryPage } from './offertory.js';
+import { offertoryPage, appealPage } from './offertory.js';
 
 export const TYPES = ['tithe', 'offering', 'appeal', 'welfare', 'pledge payment', 'donation', 'expense'];
 export const METHODS = ['cash', 'mobile money', 'bank', 'cheque', 'card'];
@@ -96,7 +96,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
       pledgeSel.replaceChildren(h('option', { value: '' }, '— none —'), ...opts(mine.map((p) => [p.id, `${p.title} (${money(p.amount)})`]), t.pledgeId));
       pledgeBox.hidden = !(typeSel.value === 'pledge payment' && mine.length);
     };
-    const showService = () => { serviceBox.hidden = typeSel.value !== 'offering'; };
+    const showService = () => { serviceBox.hidden = !['offering', 'appeal'].includes(typeSel.value); };
     memberSel.onchange = syncPledges; typeSel.onchange = () => { syncPledges(); showService(); }; showService();
     const f = h('form', { onsubmit: async (e) => {
       e.preventDefault();
@@ -104,7 +104,7 @@ export async function financeView({ repo, user, ministries, members, rerender, g
       if (!(amount > 0)) return toast('Enter an amount above zero.', 'err'); if (!(await amountLooksRight(amount))) return;
       const payload = { date: val(f, 'date'), type: val(f, 'type'), amount, method: val(f, 'method'), memberId: val(f, 'memberId') || undefined,
         ministryId: val(f, 'ministryId') || undefined, pledgeId: (!pledgeBox.hidden && val(f, 'pledgeId')) || undefined, note: val(f, 'note'),
-        accountId: (canManageFinance && val(f, 'accountId')) || undefined, fundId: (canManageFinance && val(f, 'fundId')) || undefined , service: (val(f, 'type') === 'offering' && val(f, 'service').replace(/\s+/g, ' ').trim()) || undefined };
+        accountId: (canManageFinance && val(f, 'accountId')) || undefined, fundId: (canManageFinance && val(f, 'fundId')) || undefined , service: (['offering', 'appeal'].includes(val(f, 'type')) && val(f, 'service').replace(/\s+/g, ' ').trim()) || undefined };
       if (t.id) {
         // Ledger is append-only: reverse the original, then post the edited values as a new entry.
         await post(repo, user, t, { reverses: t.id, note: `Correction — reverses entry from ${fmtDate(t.date)}` });
@@ -314,7 +314,8 @@ export async function financeView({ repo, user, ministries, members, rerender, g
     f.elements.name.focus();
   };
   const TAB_LABEL = Object.fromEntries(financeTabsFor(user, cs).map((t) => [t.key, t.label]));
-  const TAB_DRAW = { transactions: drawTx, pledges: drawPledges, accounts: drawAccounts, tithes: registerTab('tithe', 'Tithe', false), appeal: registerTab('appeal', 'Appeal', false),
+  const TAB_DRAW = { transactions: drawTx, pledges: drawPledges, accounts: drawAccounts, tithes: registerTab('tithe', 'Tithe', false),
+    appeal: () => body.replaceChildren(appealPage({ repo, user, tx, accounts, funds, members, services, rerender, recordForMember: () => txForm({ type: 'appeal' }) })),
     offertory: () => body.replaceChildren(offertoryPage({ repo, user, tx, accounts, services, rerender })),
     ...Object.fromEntries(givingTabs.map((g) => [`giving:${g.type}`, registerTab(g.type, g.name, true)])) };
   const tabKeys = financeTabsFor(user, cs).map((t) => t.key);
