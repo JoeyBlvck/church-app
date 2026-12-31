@@ -94,6 +94,23 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
   // ---- Colour theme: the church's own colours, shared by every computer and login of this church.
   // Owner/admin choose; everyone else sees which one is in use. Applied the moment it is picked.
   const currentBrand = cs.brandColor ?? DEFAULT_BRAND;
+  // ---- Theme of the year (shown in large type on Home): the year, the theme, and its scripture.
+  const thisYear = new Date().getFullYear();
+  const yearThemeCard = h('div', { class: 'card', id: 'year-theme-card' }, h('b', {}, 'Theme of the year'),
+    h('p', { class: 'hint' }, canManageChurch ? 'The church’s theme for the year. It is shown in large type on everyone’s Home screen.' : 'The church’s theme for the year, as shown on Home. The super admin or an admin can change it.'),
+    canManageChurch ? h('form', { onsubmit: async (e) => { e.preventDefault(); const f = e.target;
+      const yearTheme = f.elements.yearTheme.value.replace(/\s+/g, ' ').trim();
+      try {
+        await repo.save('settings', { ...cs, id: 'church', yearTheme: yearTheme || undefined, yearThemeYear: Number(f.elements.yearThemeYear.value) || thisYear, yearThemeVerse: f.elements.yearThemeVerse.value.trim() || undefined });
+        toast(yearTheme ? 'Theme of the year saved — it now shows on Home' : 'Theme of the year removed'); rerender();
+      } catch (ex) { toast(ex.message, 'err'); }
+    } },
+      h('div', { class: 'row' },
+        field('Year', h('select', { name: 'yearThemeYear' }, opts([thisYear - 1, thisYear, thisYear + 1].map(String), String(cs.yearThemeYear ?? thisYear)))),
+        field('Scripture (optional)', h('input', { name: 'yearThemeVerse', value: cs.yearThemeVerse ?? '', placeholder: 'e.g. Isaiah 43:19' }))),
+      field('Theme', h('textarea', { name: 'yearTheme', rows: 2, maxlength: 160, placeholder: 'e.g. A Year of Divine Elevation' }, cs.yearTheme ?? ''), 'Leave it empty to stop showing a theme.'),
+      h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save theme')))
+      : cs.yearTheme ? h('p', {}, h('b', {}, cs.yearTheme), cs.yearThemeVerse && ` — ${cs.yearThemeVerse}`) : h('p', { class: 'hint' }, 'No theme set yet.'));
   const brandCard = h('div', { class: 'card', id: 'brand-card' }, h('b', {}, 'Colour theme'),
     h('p', { class: 'hint' }, canManageChurch
       ? 'Choose the colours for your church. Everyone who signs in to this church sees the same colours, in both light and dark mode.'
@@ -445,6 +462,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
     ]],
     ['church', 'Church', [
     churchCard,
+    yearThemeCard,
     brandCard,
     canManageChurch && h('div', { class: 'card' }, h('b', {}, 'Lateness'), serviceTimesForm),
     clockinCard,

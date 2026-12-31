@@ -260,6 +260,11 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
           h('div', { class: 'dash-hero-name' }, churchName || 'Your church'),
           h('div', { class: 'dash-hero-tagline' }, `${greeting}, ${firstName} 👋${cs.motto ? ` · ${cs.motto}` : ''}`))),
       h('div', { class: 'dash-hero-stats' }, heroStats.map((s) => h('div', { class: 'dash-hero-stat' }, h('b', {}, s.v), h('span', {}, s.l))))),
+    // Theme of the year (Settings -> Church), in large type for everyone.
+    cs.yearTheme && h('div', { class: 'year-theme' },
+      h('span', { class: 'year-theme-label' }, `Theme for ${cs.yearThemeYear ?? new Date().getFullYear()}`),
+      h('div', { class: 'year-theme-text' }, cs.yearTheme),
+      cs.yearThemeVerse && h('span', { class: 'year-theme-verse' }, cs.yearThemeVerse)),
     todayStrip,
     // Quick actions: the jobs staff do most, one click from Home. Only the ones this login's screens
     // allow (a treasurer sees Record giving, a secretary no money button, and so on).

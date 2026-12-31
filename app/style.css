@@ -1475,3 +1475,11 @@ button.profile-tag.tag-btn:hover { background:#fff; color:var(--primary); }
 button.hint.warn-text.link-btn { text-align:left; text-decoration:underline; color:var(--warn-ink); font-size:13px; }
 @keyframes attention-flash { 0%, 60% { box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 70%, transparent); background:color-mix(in srgb, var(--accent) 14%, transparent); } 100% { box-shadow:none; background:none; } }
 .attention-flash { border-radius:8px; animation:attention-flash 2.2s ease-out; }
+/* Theme of the year on Home (Settings -> Church -> Theme of the year). */
+.year-theme { position:relative; overflow:hidden; text-align:center; margin:0 0 14px; padding:20px 24px 22px; border-radius:var(--radius);
+  background:linear-gradient(115deg, color-mix(in srgb, var(--accent) 22%, var(--panel)), var(--panel) 55%, color-mix(in srgb, var(--primary) 10%, var(--panel)));
+  box-shadow:var(--shadow); border-top:4px solid var(--accent); }
+.year-theme-label { display:inline-block; font-size:11.5px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:var(--primary-text); }
+.year-theme-text { margin:6px auto 4px; max-width:900px; font-size:clamp(22px, 2.6vw, 34px); font-weight:800; line-height:1.15; letter-spacing:-.015em; color:var(--ink); text-wrap:balance; }
+.year-theme-text::before { content:'“'; color:var(--accent); margin-right:2px; } .year-theme-text::after { content:'”'; color:var(--accent); margin-left:2px; }
+.year-theme-verse { font-size:14px; font-weight:600; font-style:italic; color:var(--mute); }
