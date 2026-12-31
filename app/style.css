@@ -1142,7 +1142,7 @@ svg.chart:not(.donut):not(.ring) { margin-inline:auto; } /* a bar chart sits in 
     padding-bottom:14px; margin-bottom:14px; border-bottom:3px solid var(--primary); }
   .print-table { display:table; } /* Members' Export PDF — .people-shell (.noprint) is hidden above, this stands in for it */
   table th { background:var(--pill) !important; color:var(--primary) !important; }
-  .modal { box-shadow:none; max-width:none; animation:none; }
+  .modal { box-shadow:none; max-width:none; animation:none; border:0; }
   /* One member's own "Print card" (see .print-only above): the modal head's title is hidden
      (rule above), so .member-card-head is this printout's real title instead. Its own .pdf-header
      (nested inside .basic-only/.full-only) already draws the separating rule under the church
@@ -1225,12 +1225,12 @@ html.desktop .shell { padding-bottom:28px; }
 .id-cards { display:grid; grid-template-columns:repeat(2, 85.6mm); gap:8mm 6mm; justify-content:center; }
 .id-card { position:relative; width:85.6mm; height:54mm; box-sizing:border-box; border:0.3mm solid #c9d1db; border-radius:3mm; overflow:hidden; background:#fff; color:#10202e;
   font-family:'Inter Tight', system-ui, sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; break-inside:avoid; }
-/* The church's colours, with a faint diagonal pattern like printed cards have. */
-.idc-band { position:absolute; left:0; right:0; top:0; height:25mm;
-  background:repeating-linear-gradient(135deg, rgba(255,255,255,.05) 0 6mm, rgba(255,255,255,0) 6mm 12mm),
-    linear-gradient(110deg, color-mix(in srgb, var(--primary) 78%, #2dd4bf) 0%, var(--primary) 45%, color-mix(in srgb, var(--primary) 55%, #0b1e4f) 100%); }
-.idc-foot { position:absolute; left:0; right:0; bottom:0; height:4.2mm; background:linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--primary)) 55%, var(--primary)); }
-.idc-photo { position:absolute; left:5mm; top:5mm; width:25mm; height:25mm; border-radius:50%; border:1.1mm solid #fff; background:#e8eef3; overflow:hidden; display:flex; align-items:center; justify-content:center; box-shadow:0 0.6mm 2mm rgba(0,0,0,.18); }
+/* The church's colours as one plain gradient: no see-through pattern on top, because a Mac's
+   "Save as PDF" draws see-through stripes as solid black and white bars. */
+.idc-band { position:absolute; left:0; right:0; top:0; height:25mm; background-color:var(--primary);
+  background-image:linear-gradient(110deg, color-mix(in srgb, var(--primary) 78%, #2dd4bf) 0%, var(--primary) 45%, color-mix(in srgb, var(--primary) 55%, #0b1e4f) 100%); }
+.idc-foot { position:absolute; left:0; right:0; bottom:0; height:4.2mm; background-color:var(--accent); background-image:linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--primary)) 55%, var(--primary)); }
+.idc-photo { position:absolute; left:5mm; top:5mm; width:25mm; height:25mm; border-radius:50%; border:1.1mm solid #fff; background:#e8eef3; overflow:hidden; display:flex; align-items:center; justify-content:center; }
 .idc-photo img { width:100%; height:100%; object-fit:cover; }
 .idc-photo span { font-size:24px; font-weight:800; color:var(--primary); }
 .idc-loc { position:absolute; left:2.5mm; top:33mm; width:30mm; text-align:center; font-size:6.8px; line-height:1.25; color:#5b6672; }
