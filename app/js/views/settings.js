@@ -352,7 +352,10 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
       ? 'You have no copy on a USB drive yet. If this computer breaks or is stolen, the records go with it. Plug in a USB drive and turn it on below.'
       : driveDays === null ? 'The USB drive is set up but has no backup yet. Press “Back up now” with the drive plugged in.'
       : driveDays >= 7 ? `The last copy on the USB drive is ${driveDays} days old. Plug the drive in and press “Back up now”.` : null;
-    const driveInput = h('input', { name: 'extraDir', value: info.extraDir ?? '', placeholder: 'e.g. E:\\ChurchFlow Backups', list: 'backup-drives', autocomplete: 'off', style: 'min-width:260px' });
+    const onMac = String(info.defaultDir ?? '').startsWith('/'); // backup folders on a Mac look like /Users/..., on Windows C:\...
+    const examplePath = onMac ? '/Volumes/USB DRIVE/ChurchFlow Backups' : 'E:\\ChurchFlow Backups';
+    const driveName = (d) => (onMac ? d.replace(/^\/Volumes\//, '').replace(/\/$/, '') : d.replace('\\', ''));
+    const driveInput = h('input', { name: 'extraDir', value: info.extraDir ?? '', placeholder: `e.g. ${examplePath}`, list: 'backup-drives', autocomplete: 'off', style: 'min-width:260px' });
     const driveList = h('datalist', { id: 'backup-drives' }, info.drives.map((d) => h('option', { value: `${d}ChurchFlow Backups` })));
     const run = async (btn) => {
       btn.disabled = true; const label = btn.textContent; btn.textContent = 'Backing up…';
@@ -384,12 +387,12 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
       h('p', { class: 'hint' }, `Copies on this computer are kept in: ${info.defaultDir}`),
       h('form', { onsubmit: async (e) => { e.preventDefault();
         try { await repo.setBackupDrive(driveInput.value.trim()); toast(driveInput.value.trim() ? 'USB drive copy turned on.' : 'USB drive copy turned off.'); rerender(); } catch (ex) { toast(ex.message, 'err'); } } },
-        field('Second copy on a USB / external drive (optional)', h('div', { class: 'row' }, driveInput, driveList,
+        field('Second copy on a USB / external drive (optional)', h('div', { class: 'input-with-btn' }, driveInput, driveList,
           h('button', { class: 'btn ghost' }, info.extraDir ? 'Save' : 'Turn on')),
-          info.drives.length ? `Drives found: ${info.drives.join('  ')}` : 'Plug in the USB drive, then type its folder, e.g. E:\\ChurchFlow Backups.'),
+          info.drives.length ? `Drives found: ${info.drives.map(driveName).join(', ')}` : `Plug in the USB drive, then type its folder, e.g. ${examplePath}.`),
         info.drives.length > 0 && !info.extraDir && h('p', { class: 'actions' }, ...info.drives.map((d) =>
-          h('button', { type: 'button', class: 'btn sm', onclick: () => { driveInput.value = `${d}ChurchFlow Backups`; driveInput.form.requestSubmit(); } }, `Use drive ${d.replace('\\', '')}`)))),
-      info.files.length > 0 && h('div', {}, h('b', {}, 'Saved backups'),
+          h('button', { type: 'button', class: 'btn sm', onclick: () => { driveInput.value = `${d}ChurchFlow Backups`; driveInput.form.requestSubmit(); } }, `Use drive ${driveName(d)}`)))),
+      info.files.length > 0 && h('div', { class: 'saved-backups' }, h('b', {}, 'Saved backups'),
         info.files.slice(0, 10).map((f) => h('div', { class: 'feed' },
           h('span', { class: 'hint' }, `${when(f.modified)} · ${f.kind === 'drive' ? 'USB drive' : 'This computer'} · ${size(f.size)}`),
           ' ', h('button', { class: 'btn ghost sm', onclick: () => restore(f) }, 'Restore')),

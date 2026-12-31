@@ -179,7 +179,7 @@ export async function programmesView({ repo, user, members, rerender }) {
     listBox,
     canManage && h('div', { class: 'prog-list-foot' },
       h('button', { class: 'btn ghost sm', onclick: () => editForm() }, icon('plus', { size: 14 }), 'Add'),
-      h('button', { class: 'btn ghost sm', onclick: () => { const p = withOcc.find((x) => x.id === selectedProgrammeId); if (p) editForm(p); else toast('Choose a programme first.', 'err'); } }, icon('edit', { size: 14 }), 'Edit')));
+      h('button', { class: 'btn ghost sm', disabled: withOcc.length === 0, title: 'Edit the chosen programme', onclick: () => { const p = withOcc.find((x) => x.id === selectedProgrammeId); if (p) editForm(p); else toast('Choose a programme first.', 'err'); } }, icon('edit', { size: 14 }), 'Edit')));
 
   const editForm = (p = {}) => {
     const dlg = modal(p.id ? 'Edit programme' : 'New programme', h('form', { onsubmit: async (e) => {

@@ -244,7 +244,10 @@ nav button.on .ico { color:#fff; }
    was just wasted screen, not a deliberate narrow-column layout. 1400px uses a typical
    desktop window properly while still leaving a little breathing room on an ultra-wide
    monitor instead of stretching tables edge to edge. */
-main { padding:24px 30px 44px; max-width:1400px; min-width:0; }
+/* The page fills the window beside the menu, and the top bar runs edge to edge; only very wide screens
+   cap the content itself, so cards don't stretch into long thin strips. */
+main { padding:24px 30px 44px; min-width:0; }
+main > :not(.bar) { max-width:1760px; }
 .bar { display:flex; gap:10px; align-items:center; justify-content:flex-start; margin-bottom:16px; flex-wrap:wrap; }
 .bar.top { margin:-24px -30px 20px; padding:15px 30px; background:var(--panel); border-bottom:1px solid var(--line); }
 .bar.top .status { margin-right:auto; }
@@ -343,7 +346,7 @@ tbody tr.click:hover td { background:var(--pill); }
 @media (max-width:420px) { .grid.home-tiles { grid-template-columns:1fr; } }
 .stat { position:relative; overflow:hidden; }
 .stat b { display:block; font-size:21px; letter-spacing:-.01em; } .stat span { color:var(--mute); font-size:13px; }
-.stat.click:hover { background:var(--panel); }
+.stat.click:not(.tile):hover { background:var(--panel); } /* the coloured Home boxes keep their colour (see .stat.tile) */
 .neg { color:var(--bad); }
 .voided { text-decoration:line-through; opacity:.55; }
 
@@ -376,17 +379,28 @@ input, select, textarea {
   background:var(--panel); color:var(--ink); width:100%; min-height:42px;
   transition:border-color .12s, box-shadow .12s;
 }
+/* Drop-downs look the same on every computer (a Mac otherwise draws its own small grey pop-up button,
+   shorter than the text boxes beside it), with our own arrow. */
+select { -webkit-appearance:none; appearance:none; padding-right:34px; cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 12px center; background-size:12px; }
+select[multiple] { background-image:none; padding-right:12px; }
 input[type=checkbox] { width:auto; min-height:0; accent-color: var(--primary); }
 input[type=range] { width:auto; min-height:0; accent-color: var(--primary); padding:0; border:0; flex:1; }
 output { font-size:13px; font-weight:650; color:var(--mute); min-width:38px; }
 input:focus, select:focus, textarea:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
 input:disabled, select:disabled, textarea:disabled { opacity:.6; cursor:not-allowed; background:var(--bg-base); }
+button:not(:disabled) { cursor:pointer; }
 button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
 label { display:block; font-size:12.5px; font-weight:600; color:var(--mute); margin:9px 0 4px; text-transform:uppercase; letter-spacing:.03em; }
 label.check { display:inline-flex; gap:6px; align-items:center; margin:4px 14px 4px 0; color:var(--ink); font-size:14px; text-transform:none; font-weight:400; }
 .sms-targets { margin:8px 0 4px; padding:10px 12px; background:var(--bg-base); border-radius:10px; }
 .hint { color:var(--mute); font-size:12.5px; }
 .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:2px 12px; }
+/* A text box with its button right beside it (the button keeps its own size). */
+.input-with-btn { display:flex; gap:10px; align-items:stretch; } .input-with-btn input { flex:1; min-width:0 !important; } .input-with-btn .btn { flex:none; white-space:nowrap; }
+.list-more { display:flex; align-items:center; justify-content:center; gap:12px; margin:14px 0 2px; }
+.saved-backups { margin-top:18px; } .saved-backups > b { display:block; margin-bottom:6px; }
 .filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
 .filters input, .filters select { width:auto; flex:1 1 150px; }
 form.inline { display:flex; gap:8px; margin:12px 0; } form.inline input { flex:1; }
@@ -588,6 +602,7 @@ ul.plain { list-style:none; margin:8px 0 0; padding:0; } ul.plain li { padding:7
 .meter { height:8px; background:var(--pill); border-radius:9px; overflow:hidden; min-width:80px; }
 .meter i { display:block; height:100%; background:var(--ok); }
 .chart { width:100%; max-width:520px; height:auto; display:block; }
+svg.chart:not(.donut):not(.ring) { margin-inline:auto; } /* a bar chart sits in the middle of a wide card, not stuck to its left edge */
 .chart .col { fill:var(--primary); } .chart text { fill:var(--mute); font-size:10px; } .chart .val { fill:var(--ink); font-weight:600; }
 .chart.donut { width:130px; height:130px; max-width:130px; flex-shrink:0; }
 .donut-wrap { display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
@@ -993,11 +1008,11 @@ html.desktop body { font-family:'Inter Tight',"Segoe UI Variable Text","Segoe UI
   -webkit-user-select:none; user-select:none; cursor:default; overscroll-behavior:none; }
 html.desktop input, html.desktop textarea, html.desktop select, html.desktop table, html.desktop .selectable,
 html.desktop .kv, html.desktop pre, html.desktop .err, html.desktop .modal-body p { -webkit-user-select:text; user-select:text; }
-html.desktop button, html.desktop .btn, html.desktop summary, html.desktop [role="button"], html.desktop label, html.desktop select,
-html.desktop .account.click, html.desktop .nav-title, html.desktop nav button { cursor:default; }
+/* Anything that can be clicked shows the hand, so people can tell what is clickable. */
+html.desktop button:not(:disabled), html.desktop .btn:not(:disabled), html.desktop summary, html.desktop [role="button"], html.desktop select,
+html.desktop .account.click, html.desktop nav button, html.desktop a, html.desktop .click, html.desktop label.check, html.desktop .people-row { cursor:pointer; }
 html.desktop input[type="text"], html.desktop input[type="search"], html.desktop input[type="email"], html.desktop input[type="tel"],
 html.desktop input[type="password"], html.desktop input[type="number"], html.desktop textarea { cursor:text; }
-html.desktop a { cursor:default; }
 html.desktop img { -webkit-user-drag:none; user-drag:none; }
 html.desktop ::-webkit-scrollbar { width:13px; height:13px; }
 html.desktop ::-webkit-scrollbar-track { background:transparent; }
@@ -1013,7 +1028,7 @@ html.desktop .shell { padding-bottom:28px; }
 .statusbar .dot { width:8px; height:8px; border-radius:50%; background:var(--good, #2e9e6b); flex-shrink:0; }
 .statusbar .dot.off { background:var(--bad, #d4493e); }
 .statusbar .dot.busy { background:var(--warn, #d99a1e); }
-.statusbar .link { background:none; border:0; padding:0; font:inherit; color:inherit; cursor:default; }
+.statusbar .link { background:none; border:0; padding:0; font:inherit; color:inherit; cursor:pointer; }
 .statusbar .link:hover { color:var(--ink); text-decoration:underline; }
 .statusbar .link.warn { color:var(--bad, #d4493e); font-weight:600; }
 .statusbar .sb-ver { opacity:.7; }
@@ -1121,10 +1136,11 @@ input[type="file"]::file-selector-button:hover { background:var(--pill); }
 .reg-who { flex:1; min-width:0; display:flex; flex-direction:column; }
 .reg-status { display:flex; align-items:center; gap:6px; }
 .reg-pill { min-width:110px; padding:5px 10px; border-radius:8px; font:inherit; font-size:12.5px; font-weight:700; text-align:center; border:1.5px solid transparent; }
-select.reg-pill { cursor:pointer; text-align-last:center; }
-.reg-pill.registered { background:var(--mute); color:#fff; }
-.reg-pill.attended { background:var(--primary); color:#fff; }
-.reg-pill.cancelled { background:var(--panel); color:var(--mute); border-color:var(--line); }
+select.reg-pill { cursor:pointer; text-align-last:center; padding-right:26px; background-position:right 8px center; }
+.reg-pill.registered { background-color:var(--mute); color:#fff; }
+.reg-pill.attended { background-color:var(--primary); color:#fff; }
+.reg-pill.cancelled { background-color:var(--panel); color:var(--mute); border-color:var(--line); }
+select.reg-pill.registered, select.reg-pill.attended { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 @media (max-width:1180px) { .prog-counts { grid-template-columns:repeat(2,1fr); } }
 @media (max-width:900px) { .prog-shell { grid-template-columns:1fr; } .prog-list { max-height:280px; } }
 
@@ -1147,7 +1163,7 @@ select.reg-pill { cursor:pointer; text-align-last:center; }
 :root[data-theme="dark"] .quick-action:hover .qa-ico { background:var(--section-accent, var(--primary)); color:#fff; }
 .qa-text { display:flex; flex-direction:column; min-width:0; }
 .qa-text b { font-size:14.5px; } .qa-text span { font-size:12.5px; color:var(--mute); }
-html.desktop .quick-action { cursor:default; }
+
 
 /* ---------- Finance: Accounts & Funds ---------- */
 .acct-summary .stat b { font-size:26px; }
@@ -1190,7 +1206,7 @@ button.acct-row:hover { background:var(--bg-base); }
 .nav-me-text small { font-size:11.5px; color:var(--mute); }
 .nav-me-out { width:36px; height:36px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--mute); display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; }
 .nav-me-out:hover { color:var(--bad); border-color:color-mix(in srgb, var(--bad) 40%, var(--line)); }
-html.desktop .nav-me-who, html.desktop .nav-me-out { cursor:default; }
+
 
 /* ---------- Home: Today strip ---------- */
 .today-strip { display:flex; align-items:center; gap:10px; padding:8px; margin-bottom:14px; border-radius:18px; background:var(--navy); color:#fff; }

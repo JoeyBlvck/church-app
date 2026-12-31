@@ -28,7 +28,15 @@ export const isBackupName = (name) => FILE_RE.test(name);
 
 // Windows drive letters other than C: that currently exist -- where a USB stick or external disk
 // shows up. Elsewhere (dev machines, Linux/macOS) there is no such thing, so it's an empty list.
-export function listDrives(platform = process.platform, exists = fs.existsSync) {
+export function listDrives(platform = process.platform, exists = fs.existsSync, readdir = fs.readdirSync, realpath = fs.realpathSync) {
+  // A Mac mounts USB drives under /Volumes; the Mac's own disk is listed there too (as a link to /), so it is skipped.
+  if (platform === 'darwin') {
+    try {
+      return readdir('/Volumes').filter((name) => !name.startsWith('.')).filter((name) => {
+        try { return realpath(`/Volumes/${name}`) !== '/'; } catch { return false; }
+      }).map((name) => `/Volumes/${name}/`);
+    } catch { return []; }
+  }
   if (platform !== 'win32') return [];
   const out = [];
   for (const letter of 'DEFGHIJKLMNOPQRSTUVWXYZ') if (exists(`${letter}:\\`)) out.push(`${letter}:\\`);

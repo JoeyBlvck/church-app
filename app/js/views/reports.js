@@ -32,7 +32,14 @@ export async function reportsView({ repo, user, ministries, members, households 
   // else in the app (dayNameFor, the record's own date), never by what a record's service name
   // says, and "whole church" means no ministryId — a ministry's own meeting attendance (even one
   // that happens to fall on a Sunday) doesn't belong in this report.
-  const monthInput = h('input', { type: 'month', value: today().slice(0, 7) });
+  // Month and year as two drop-downs: a Mac's web view has no month picker (it shows a bare "2026-12" text
+  // box), so this reads the same on every computer.
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const [thisYear, thisMonth] = today().slice(0, 7).split('-');
+  const monthSel = h('select', { 'aria-label': 'Month' }, MONTHS.map((n, i) => h('option', { value: String(i + 1).padStart(2, '0') }, n)));
+  const yearSel = h('select', { 'aria-label': 'Year' }, [0, 1, 2, 3, 4, 5].map((k) => { const y = String(Number(thisYear) - k); return h('option', { value: y }, y); }));
+  monthSel.value = thisMonth; yearSel.value = thisYear;
+  const monthInput = { get value() { return `${yearSel.value}-${monthSel.value}`; } };
   const sundayReport = (monthStr) => {
     const inMonth = att.filter((a) => !a.ministryId && a.date.startsWith(monthStr) && dayNameFor(a.date) === 'Sunday');
     const byDate = new Map();
@@ -68,7 +75,7 @@ export async function reportsView({ repo, user, ministries, members, households 
     user.role !== 'treasurer' && section('Attendance'),
     user.role !== 'treasurer' && h('div', { class: 'card noprint' }, h('b', {}, 'Monthly Sunday attendance report'),
       h('p', { class: 'hint' }, 'Whole-church attendance for each Sunday in a chosen month — a ministry\'s own meeting attendance isn\'t included, even one that happens to fall on a Sunday.'),
-      h('div', { class: 'filters' }, monthInput, h('button', { class: 'btn', onclick: () => sundayReport(monthInput.value || today().slice(0, 7)) }, 'Generate report'))),
+      h('div', { class: 'filters' }, monthSel, yearSel, h('button', { class: 'btn', onclick: () => sundayReport(monthInput.value || today().slice(0, 7)) }, 'Generate report'))),
     out,
     user.role !== 'treasurer' && section('Print for the church'),
     user.role !== 'treasurer' && printablesCard({ members, ministries, churchName, cs, user }),

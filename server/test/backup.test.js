@@ -29,6 +29,9 @@ test('backup names: only real backups are recognised', () => {
 test('drive list: Windows letters that exist, never C:, nothing on other systems', () => {
   assert.deepEqual(listDrives('win32', (p) => ['C:\\', 'E:\\', 'F:\\'].includes(p)), ['E:\\', 'F:\\']);
   assert.deepEqual(listDrives('linux'), []);
+  // Mac: USB drives under /Volumes, skipping the Mac's own disk (a link to /)
+  const vols = { 'Macintosh HD': '/', 'CHURCH USB': '/Volumes/CHURCH USB', '.timemachine': '/x' };
+  assert.deepEqual(listDrives('darwin', undefined, () => Object.keys(vols), (p) => vols[p.slice('/Volumes/'.length)]), ['/Volumes/CHURCH USB/']);
 });
 
 test('Back up now writes a complete, openable copy of the database to the default folder', () => {

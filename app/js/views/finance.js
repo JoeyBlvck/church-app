@@ -46,7 +46,7 @@ export async function financeView({ repo, user, ministries, members, rerender, i
   const balanceOf = (taggedRows, opening = 0) => opening + sum(taggedRows, netAmt);
   // Arriving via a ministry's own "View finance" button (ministries.js) pre-filters straight to
   // that ministry's transactions, rather than landing on the unfiltered church-wide ledger.
-  const state = { from: today().slice(0, 4) + '-01-01', to: today(), type: '', ministry: initialMinistryId || '', q: '' };
+  const state = { from: today().slice(0, 4) + '-01-01', to: today(), type: '', ministry: initialMinistryId || '', q: '', qText: '', limit: 50 };
 
   // ---------- add / correct / reverse a transaction ----------
   const txForm = (t = {}) => {
@@ -200,8 +200,13 @@ export async function financeView({ repo, user, ministries, members, rerender, i
   const incomeAmt = (t) => (INCOME(t) ? signedAmount(t) : 0);
   const expenseAmt = (t) => (!INCOME(t) ? signedAmount(t) : 0);
 
+  // The list shows 50 entries at a time ("Show more" adds the next 50); changing a filter starts again at 50.
+  let lastFilters = '';
   const drawTx = () => {
     const rows = filtered(), inc = sum(rows, incomeAmt), exp = sum(rows, expenseAmt);
+    const filterKey = [state.from, state.to, state.type, state.ministry, state.q].join('|');
+    if (filterKey !== lastFilters) { state.limit = 50; lastFilters = filterKey; }
+    const shown = rows.slice(0, state.limit);
     const months = [...Array(6)].map((_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (5 - i)); return dateKey(d).slice(0, 7); }); // local month, not UTC (toISOString would shift near a month boundary)
     const chart = months.map((mo) => ({ label: mo.slice(5), value: sum(tx.filter((t) => monthKey(t.date) === mo), incomeAmt) }));
     const exportCsv = () => download(`finance-${state.from}_${state.to}.csv`, toCsv([['date', 'type', 'amount', 'method', 'member', 'ministry', 'note', 'recorded by', 'reverses', 'corrects'],
@@ -227,16 +232,23 @@ export async function financeView({ repo, user, ministries, members, rerender, i
         h('input', { type: 'date', value: state.from, onchange: (e) => { state.from = e.target.value || state.from; drawTx(); }, 'aria-label': 'From' }), h('input', { type: 'date', value: state.to, onchange: (e) => { state.to = e.target.value || state.to; drawTx(); }, 'aria-label': 'To' }),
         h('select', { onchange: (e) => { state.type = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All types'), opts(TYPES, state.type)),
         !isLeader && ministries.length > 0 && h('select', { onchange: (e) => { state.ministry = e.target.value; drawTx(); } }, h('option', { value: '' }, 'All ministries'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]), state.ministry)),
-        h('input', { type: 'search', placeholder: 'Search member / note', value: state.q, oninput: (e) => { state.q = e.target.value.toLowerCase(); drawTx(); } }),
+        // Redrawing replaces this box too, so the cursor is put back where it was -- otherwise only the first letter typed would stick.
+        h('input', { type: 'search', placeholder: 'Search member / note', value: state.qText, oninput: (e) => {
+          state.qText = e.target.value; state.q = e.target.value.toLowerCase(); const pos = e.target.selectionStart;
+          drawTx();
+          const box = body.querySelector('input[type=search]'); if (box) { box.focus(); box.setSelectionRange(pos, pos); }
+        } }),
         h('button', { class: 'btn ghost sm', onclick: () => printPage() }, icon('print', { size: 14 }), 'Export PDF'),
         h('button', { class: 'btn ghost sm', onclick: exportCsv }, icon('download', { size: 14 }), 'Export CSV')),
         rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Date', 'Type', 'Amount', 'Method', 'Member', 'Ministry'].map((t) => h('th', {}, t)))),
-          h('tbody', {}, rows.map((t) => { const settled = t.reverses || reversalOf[t.id];
+          h('tbody', {}, shown.map((t) => { const settled = t.reverses || reversalOf[t.id];
             return h('tr', { class: 'click', onclick: () => txForm(t) },
               h('td', {}, fmtDate(t.date)), h('td', {}, h('span', { class: `pill ${t.type === 'expense' ? 'bad' : ''}` }, t.type), t.reverses ? h('span', { class: 'pill', title: 'Reversal' }, 'reversal') : reversalOf[t.id] ? h('span', { class: 'pill bad', title: 'A reversal was posted for this entry' }, 'voided') : null),
               h('td', { class: (t.type === 'expense' ? 'neg' : '') + (settled ? ' voided' : '') }, (t.type === 'expense' ? '−' : '') + money(t.amount)),
               h('td', {}, t.method, (accName[t.accountId] || fundName[t.fundId]) && h('div', { class: 'hint' }, [accName[t.accountId], fundName[t.fundId]].filter(Boolean).join(' · '))),
-              h('td', {}, memName[t.memberId] ?? ''), h('td', {}, mName[t.ministryId] ?? 'Church-wide')); }))) : empty('Nothing recorded for these filters.'))));
+              h('td', {}, memName[t.memberId] ?? ''), h('td', {}, mName[t.ministryId] ?? 'Church-wide')); }))) : empty('Nothing recorded for these filters.'),
+        rows.length > shown.length && h('p', { class: 'list-more' }, h('span', { class: 'hint' }, `Showing ${shown.length} of ${rows.length}`),
+          h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { state.limit += 50; drawTx(); } }, `Show ${Math.min(50, rows.length - shown.length)} more`)))));
   };
 
   const drawPledges = () => {
