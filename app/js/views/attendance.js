@@ -1,6 +1,7 @@
 import { h, ministryChoices, field, val, opts, byName, today, fmtDate, modal, confirmDialog, toast, empty, barChart, attendanceCount, attendanceChecklist, bulkBar, sum, download, toCsv, pdfHeader, printPage } from '../ui.js';
 import { icon } from '../icons.js';
 import { parseCSV } from '../csv.js';
+import { importAttendanceRows, readAttendanceFile } from '../attendance-import.js';
 import { isXlsx, readXlsx } from '../xlsx.js';
 import { attendanceTargetsForDay, extractAttendanceEntries, planAttendanceImport, looksLikeHikvisionLog, parseHikvisionLog, planHikvisionImport, attendanceTargetForDay, dayNameFor, DAY_NAMES, mergeArrivals, serviceStartFor, servicesOnDay, isActiveService, specialOn, isSpecialWeek, sessionsOn, sessionServiceName, sessionWindows } from '../importers.js';
 
@@ -120,82 +121,19 @@ export async function attendanceView({ repo, user, ministries, members, rerender
   //     log so future imports (and the live device bridge) match them by ID too.
   const importDate = h('input', { type: 'date', value: today() });
 
-  const importHikvisionLog = async (rows) => {
-    const entries = parseHikvisionLog(rows);
-    if (!entries.length) return toast('No recognizable clock-in records found in that file.', 'err');
-    const plan = planHikvisionImport(entries, members);
-    const idFor = new Map();
-    for (const c of plan.toCreate) idFor.set(c.key, await repo.save('members', { name: c.name, deviceUserId: c.deviceUserId, status: 'member', joined: today() }));
-    for (const { id, deviceUserId } of plan.toBackfill) {
-      const existing = members.find((m) => m.id === id);
-      if (existing) await repo.save('members', { ...existing, deviceUserId });
-    }
-    let imported = 0, skipped = 0, lateCount = 0;
-    for (const { date, keys, first, times } of plan.days) {
-      // Sunday goes to the whole-church service; any other day is attributed to whichever
-      // ministry meets that day (its own meetDays schedule) — a day with no ministry meeting
-      // scheduled at all has nothing to attribute these check-ins to, so it's skipped rather
-      // than filed under some generic "Clock-in device" bucket (see importers.js). A special week's
-      // day with a morning and an evening session gets a register for each, every swipe counted
-      // for the session whose time it falls in.
-      const targets = attendanceTargetsForDay(date, ministries, { services: servicesRaw, serviceTimes: cs.serviceTimes });
-      if (!targets.length) { skipped++; continue; }
-      imported++;
-      for (const target of targets) {
-        const arrivals = keys.map((k) => {
-          const id = idFor.get(k) ?? k;
-          if (targets.length === 1) return { id, minutes: first?.[k] ?? null };
-          const inWindow = (times?.[k] ?? []).filter((m) => m >= target.from && m < target.to);
-          return inWindow.length ? { id, minutes: Math.min(...inWindow) } : null;
-        }).filter(Boolean);
-        if (!arrivals.length) continue;
-        const existing = recs.find((r) => r.date === date && r.service === target.service && (r.ministryId ?? undefined) === target.ministryId);
-        // The device only says who scanned and when -- lateness is the church's own rule: a first scan
-        // after the start time plus the grace period is Late. With no start time everyone is Present.
-        // Anyone already recorded keeps their status; device presence replaces a manual "excused".
-        const lists = mergeArrivals(existing, arrivals, { start: target.start, graceMinutes: cs.lateGraceMinutes ?? 30 });
-        lateCount += lists.lateIds.length - (existing?.lateIds?.length ?? 0);
-        await repo.save('attendance', { ...existing, date, service: target.service, ministryId: target.ministryId, ...(target.serviceId && { serviceId: target.serviceId }),
-          ...(target.sessionKey && { sessionKey: target.sessionKey }), ...lists, extra: existing?.extra ?? 0 });
-      }
-    }
-    let msg = `${imported} day${imported === 1 ? '' : 's'} of attendance imported from the device log`;
-    if (lateCount > 0) msg += `, ${lateCount} arrival${lateCount === 1 ? '' : 's'} marked late`;
-    if (skipped) msg += `, ${skipped} day${skipped === 1 ? '' : 's'} skipped (no service or ministry meeting scheduled)`;
-    if (plan.toCreate.length) msg += `, ${plan.toCreate.length} new member${plan.toCreate.length === 1 ? '' : 's'} added`;
-    if (plan.toBackfill.length) msg += `, ${plan.toBackfill.length} linked to a clock-in ID`;
-    toast(msg, imported ? 'ok' : 'err');
-    rerender();
-  };
-
   const importFile = h('input', { type: 'file', accept: '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', style: 'display:none', onchange: async (e) => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
     let rows;
-    try { rows = isXlsx(file) ? await readXlsx(await file.arrayBuffer()) : parseCSV(await file.text()); }
+    try { rows = await readAttendanceFile(file); }
     catch (ex) { toast(`Could not read “${file.name}”: ${ex.message} Save it from Excel as .xlsx or CSV and try again.`, 'err'); return; }
-    if (looksLikeHikvisionLog(rows)) return importHikvisionLog(rows);
-    const entries = extractAttendanceEntries(rows);
-    const { presentIds, unmatched } = planAttendanceImport(entries, members);
-    const date = importDate.value || today();
-    // The list goes on what the church held that day (a special week, the weekly service, Sunday service),
-    // added to a register already taken for it, so the same day never ends up as two records.
-    const spDay = specialOn(date, servicesRaw);
-    const service = (spDay && sessionServiceName(spDay, sessionsOn(date, spDay)[0])) ?? servicesOnDay(date, weekly)[0]?.name ?? (dayNameFor(date) === 'Sunday' ? 'Sunday service' : 'Attendance upload');
-    const existing = recs.find((r) => r.date === date && !r.ministryId && r.service === service) ?? recs.find((r) => r.date === date && !r.ministryId && r.service === 'Attendance upload');
-    // Someone already marked late stays late; someone marked excused who is on the list came after all.
-    const lateIds = existing?.lateIds ?? [];
-    const merged = new Set([...(existing?.presentIds ?? []), ...presentIds.filter((id) => !lateIds.includes(id))]);
-    const excusedIds = (existing?.excusedIds ?? []).filter((id) => !merged.has(id));
-    await repo.save('attendance', { ...existing, date, service, ministryId: undefined, presentIds: [...merged], lateIds, excusedIds, extra: existing?.extra ?? 0 });
-    let msg = `${presentIds.length} marked present`;
-    if (unmatched.length) msg += `, ${unmatched.length} not matched: ${unmatched.slice(0, 8).join(', ')}${unmatched.length > 8 ? '…' : ''}`;
-    toast(msg, presentIds.length ? 'ok' : 'err');
+    const r = await importAttendanceRows(rows, { repo, members, ministries, services: servicesRaw, cs, recs: [...recs], date: importDate.value || today() });
+    toast(r.message, r.ok ? 'ok' : 'err');
     rerender();
   } });
   // Collapsed by default: it is a once-in-a-while import, and its long explanation used to push the actual
   // attendance records down the page.
   const uploadCard = h('details', { class: 'card noprint import-card' }, h('summary', {}, h('b', {}, 'Import attendance from a spreadsheet or clock-in device')),
-    h('p', { class: 'hint' }, 'Either a plain "who was present" list for one date — one column of names or clock-in device IDs, with or without a header row — or your clock-in device\'s own exported record log, which is recognized automatically and brings its own dates (one attendance record per day it covers, filed under Sunday\'s main service or whichever ministry meets that day per its own schedule — a day with neither is skipped). The device log also registers anyone it recognizes who isn\'t a member yet; existing members are only ever matched, never duplicated.'),
+    h('p', { class: 'hint' }, 'Either your clock-in device\'s own exported file (any number of days: each day goes under what the church held that day, the weekly service, a special week or each of its sessions, or the ministry meeting, with lateness from its start time), or a plain "who was present" list for one date: one column of names or clock-in IDs. The device file also adds anyone it knows who isn\'t a member yet; existing members are only matched, never duplicated. Each service\'s own page has an Upload button too.'),
     h('div', { class: 'row' }, field('Date', importDate, 'Only used for the plain "who was present" list — a device log carries its own dates.'),
       field('Spreadsheet', h('button', { type: 'button', class: 'btn ghost', onclick: () => importFile.click() }, icon('upload', { size: 15 }), 'Upload spreadsheet'))), importFile);
 

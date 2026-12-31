@@ -6,6 +6,7 @@
 import { h, field, val, timePicker, badTimeRange, dateKey, opts, today, fmtDate, fmtTime, modal, confirmDialog, toast, empty, attendanceCount, attendanceChecklist, byName } from '../ui.js';
 import { icon } from '../icons.js';
 import { sessionsEditor, timesLabel } from '../sessions.js';
+import { importAttendanceRows, readAttendanceFile } from '../attendance-import.js';
 import { rollYearlyProgrammes } from '../programme-link.js';
 import { DAY_NAMES, dayNameFor, isActiveService, isSpecialWeek, specialOn, specialDates, sessionsOn, sessionServiceName } from '../importers.js';
 
@@ -45,7 +46,7 @@ async function carryOverServiceTimes(repo, cs, services) {
 }
 
 export async function servicesView(args) {
-  const { repo, user, members, rerender } = args;
+  const { repo, user, members, ministries = [], rerender } = args;
   const [servicesRaw, att, settingsList] = await Promise.all([repo.list('services'), repo.list('attendance'), repo.list('settings')]);
   if (['owner', 'admin', 'secretary'].includes(user.role)) {
     const progs = await repo.list('programmes').catch(() => []);
@@ -197,6 +198,33 @@ export async function servicesView(args) {
     f.elements.name.focus();
   };
 
+  // ---- upload attendance from a spreadsheet or the clock-in device's file ----
+  // A clock-in file brings its own dates and times: every day in it goes under whatever was held that day
+  // (this service, a special week, each session...), so a whole month's file can be uploaded here. A
+  // plain list of names or clock-in IDs goes on this service (or the chosen session) for the date picked.
+  const uploadForm = (s) => {
+    const isSp = s.kind === 'special';
+    const dateIn = h('input', { type: 'date', value: isSp ? (todayIso >= s.from && todayIso <= s.to ? todayIso : s.from) : lastOccurrence(s.day), max: todayIso });
+    const sessions = isSp && s.sessions?.length ? s.sessions : [];
+    const sessionSel = sessions.length ? h('select', {}, sessions.map((x, i) => h('option', { value: i }, x.name))) : null;
+    const file = h('input', { type: 'file', accept: '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', style: 'display:none', onchange: async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      let rows;
+      try { rows = await readAttendanceFile(f); }
+      catch (ex) { return toast(`Could not read “${f.name}”: ${ex.message} Save it from Excel as .xlsx or CSV and try again.`, 'err'); }
+      const session = sessionSel ? sessions[Number(sessionSel.value)] : null;
+      const target = { service: isSp ? sessionServiceName(s, session) : s.name, serviceId: s.id, ...(session?.key && { sessionKey: session.key }) };
+      const r = await importAttendanceRows(rows, { repo, members, ministries, services: servicesRaw, cs, recs: [...att], date: dateIn.value || todayIso, target });
+      toast(r.message, r.ok ? 'ok' : 'err');
+      if (r.ok) { dlg.close(); rerender(); }
+    } });
+    const dlg = modal(`Upload attendance — ${s.name}`, h('div', {},
+      h('p', {}, h('b', {}, 'Clock-in device file: '), 'upload it as it is, for any number of days (a whole month is fine). Every day in it is filed under what the church held that day, this service or another one, with lateness from its start time.'),
+      h('p', {}, h('b', {}, 'A list of who came: '), `one column of names or clock-in IDs. It goes on ${isSp ? 'this programme' : 'this service'} for the date below.`),
+      h('div', { class: 'row' }, field('Date (for a list)', dateIn), sessionSel && field('Session (for a list)', sessionSel)),
+      h('p', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, icon('upload', { size: 15 }), 'Choose the file'), file)));
+  };
+
   // ---- a special week's own page: one row per session day ----
   const specialPage = (sp) => {
     const recs = recordsOf(sp);
@@ -235,7 +263,8 @@ export async function servicesView(args) {
       hero,
       sp.description && h('p', { class: 'ministry-desc' }, sp.description),
       h('div', { class: 'ministry-page-grid' },
-        h('div', { class: 'ministry-main' }, h('div', { class: 'card' }, h('h4', {}, 'Sessions'), sessions)),
+        h('div', { class: 'ministry-main' }, h('div', { class: 'card' }, h('div', { class: 'bar' }, h('h4', {}, 'Sessions'),
+          canManage && h('button', { class: 'btn ghost sm', onclick: () => uploadForm(sp) }, icon('upload', { size: 13 }), 'Upload attendance')), sessions)),
         h('div', { class: 'card ministry-roster' }, h('h4', {}, 'Clock-in device'),
           sp.active === false ? h('p', { class: 'hint' }, 'Cancelled: the usual services carry on as normal.')
             : h('div', {},
@@ -281,7 +310,9 @@ export async function servicesView(args) {
       h('div', { class: 'ministry-page-grid' },
         h('div', { class: 'ministry-main' },
           h('div', { class: 'card' },
-            h('div', { class: 'bar' }, h('h4', {}, 'Attendance'), h('button', { class: 'btn ghost sm', onclick: () => takeForm(s) }, icon('attendance', { size: 13 }), 'Take attendance')),
+            h('div', { class: 'bar' }, h('h4', {}, 'Attendance'), h('div', { class: 'actions' },
+              canManage && h('button', { class: 'btn ghost sm', onclick: () => uploadForm(s) }, icon('upload', { size: 13 }), 'Upload attendance'),
+              h('button', { class: 'btn ghost sm', onclick: () => takeForm(s) }, icon('attendance', { size: 13 }), 'Take attendance'))),
             history)),
         h('div', { class: 'card ministry-roster' }, h('h4', {}, 'Clock-in device'),
           s.active === false
