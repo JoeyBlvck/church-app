@@ -8,7 +8,10 @@ import { SERVICES } from './attendance.js';
 // adding someone to the roster or saving attendance stays on the ministry; choosing Ministries in the
 // menu goes back to the list (closeMinistryPage, called from main.js).
 let openMinistryId = null;
-export const closeMinistryPage = () => { openMinistryId = null; };
+// Home's "Set meeting days" shows only the ministries that have none (until "Show all ministries" or the menu).
+let onlyNoMeetDay = false;
+export const closeMinistryPage = () => { openMinistryId = null; onlyNoMeetDay = false; };
+export const showMinistriesWithoutMeetingDay = () => { openMinistryId = null; onlyNoMeetDay = true; };
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // A ministry can meet on more than one day (e.g. a choir that rehearses Wednesdays AND
@@ -308,7 +311,10 @@ export async function ministriesView({ repo, user, ministries, members, rerender
   // Sub-buttons on each ministry's own card: once a ministry exists, its attendance and finance
   // are one click away without opening the card's own detail modal first. stopPropagation keeps
   // a sub-button click from also triggering the card's onclick (which opens that modal).
-  const cards = ministries.slice().sort(byName).map((m) => {
+  const shown = ministries.slice().sort(byName).filter((m) => !onlyNoMeetDay || !meetDaysOf(m).length);
+  if (onlyNoMeetDay && !shown.length) onlyNoMeetDay = false; // all done: back to every ministry
+  const listed = onlyNoMeetDay ? shown : ministries.slice().sort(byName);
+  const cards = listed.map((m) => {
     const n = members.filter((x) => x.ministryIds?.includes(m.id)).length;
     const last = updates.find((u) => u.ministryId === m.id);
     return h('div', { class: 'card click', onclick: () => openMinistry(m) },
@@ -327,5 +333,8 @@ export async function ministriesView({ repo, user, ministries, members, rerender
   if (current) return ministryPage(current);
   openMinistryId = null; // it was deleted, or this login can't see it
   return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, user.role === 'leader' ? 'My ministry' : 'Ministries'), isAdmin && h('button', { class: 'btn', onclick: () => editForm() }, icon('plus', { size: 15 }), 'New ministry')),
+    onlyNoMeetDay && h('div', { class: 'people-only filter-banner' },
+      h('span', {}, `No meeting day set · ${listed.length} ${listed.length === 1 ? 'ministry' : 'ministries'} — open each one and press Edit to choose its days`),
+      h('button', { type: 'button', class: 'link-btn', onclick: () => { onlyNoMeetDay = false; rerender(); } }, 'Show all ministries')),
     cards.length ? h('div', { class: 'grid wide' }, cards) : h('div', { class: 'card' }, empty(isAdmin ? 'No ministries yet — add Choir, Youth, Ushers, Women\'s Fellowship…' : 'No ministry assigned to you yet.')));
 }

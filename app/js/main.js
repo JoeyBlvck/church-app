@@ -261,9 +261,9 @@ function buildNotifications({ user, members, attendance, programmes, pledges, tx
   if (user.role !== 'treasurer') { // treasurer's tabs have no Members/Attendance/Programmes to point at anyway
     const todayMD = today().slice(5); // 'MM-DD', for a birthday match regardless of year
     const birthdays = members.filter((m) => m.birthday && m.birthday.slice(5) === todayMD);
-    if (birthdays.length) raw.push({ key: `birthday:${todayMD}`, ic: 'cake', text: `Birthday today: ${birthdays.map((m) => m.name).join(', ')}`, tab: 'members' });
+    if (birthdays.length) raw.push({ key: `birthday:${todayMD}`, ic: 'cake', text: `Birthday today: ${birthdays.map((m) => m.name).join(', ')}`, tab: 'members', members: { ids: birthdays.map((m) => m.id), label: 'Birthdays today', kind: 'birthday' } });
     const visitors = members.filter((m) => m.status === 'visitor');
-    if (visitors.length) raw.push({ key: `visitors:${visitors.map((m) => m.id).sort().join(',')}`, ic: 'members', text: `${visitors.length} visitor${visitors.length === 1 ? '' : 's'} to follow up`, tab: 'members' });
+    if (visitors.length) raw.push({ key: `visitors:${visitors.map((m) => m.id).sort().join(',')}`, ic: 'members', text: `${visitors.length} visitor${visitors.length === 1 ? '' : 's'} to follow up`, tab: 'members', members: { status: 'visitor' } });
     // Same "missed the last 3 services" rule as the dashboard's own list (dashboard.js) — only
     // once there are at least 3 whole-church records to judge attendance against.
     const church = attendance.filter((a) => !a.ministryId).sort((a, b) => b.date.localeCompare(a.date));
@@ -298,7 +298,8 @@ function buildNotifications({ user, members, attendance, programmes, pledges, tx
 // or its own ×) marks it read and calls rerender — the badge and list both update from that
 // same rebuild, since buildNotifications() re-filters against the just-updated dismissed set.
 function notificationBell(items, go, rerender) {
-  const readAndGo = (it) => { markNotificationRead(it.key); go(it.tab); };
+  // A bell item about particular people opens Members showing just them (see showMembersFiltered).
+  const readAndGo = async (it) => { markNotificationRead(it.key); if (it.members) (await import('./views/members.js')).showMembersFiltered(it.members); go(it.tab); };
   const readOnly = (it) => { markNotificationRead(it.key); rerender(); };
   const rows = items.length
     ? items.map((it) => h('div', { class: 'notif-item click', onclick: () => readAndGo(it) },

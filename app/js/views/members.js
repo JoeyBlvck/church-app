@@ -26,6 +26,11 @@ let selectedMemberId = null;
 // Another screen (a ministry's member list) asks for one person's profile: it opens on their Overview.
 // `back` ({ label, tab }) adds a "‹ Back to …" button above the list, to return to where they came from.
 let returnTo = null;
+// Another screen (Home's "Add IDs", "Open visitors", "Send greeting") opens the list already filtered:
+// { status, gender, clockin, sort } as in the drop-downs, or { ids, label, kind } for a named group of
+// people (today's birthdays, who missed the last 3 services) shown with a "Show everyone" link.
+let presetFilters = null;
+export function showMembersFiltered(filters) { presetFilters = filters; selectedMemberId = null; }
 export function showMemberProfile(id, back = null) { selectedMemberId = id; mobileDetailHidden = false; activeDetailTab = 'details'; returnTo = back; }
 let activeDetailTab = 'details';
 // On phone, "‹ Back to list" hides the detail pane without clearing selectedMemberId (so the
@@ -207,7 +212,13 @@ export async function membersView(ctx) {
   const mName = Object.fromEntries(ministries.map((m) => [m.id, m.name]));
   const hName = Object.fromEntries(households.map((x) => [x.id, x.name]));
   const list = members.slice().sort(byName);
-  const state = { q: initialQuery.toLowerCase(), status: '', ministry: '', sort: 'name-asc' };
+  const preset = presetFilters ?? {}; presetFilters = null;
+  const state = { q: initialQuery.toLowerCase(), status: preset.status ?? '', ministry: '', gender: preset.gender ?? '', clockin: preset.clockin ?? '', sort: preset.sort ?? 'name-asc',
+    only: preset.ids ? { ids: new Set(preset.ids), label: preset.label ?? 'Chosen members', kind: preset.kind } : null };
+  const genderOf = (m) => { const g = String(m.gender ?? '').toLowerCase(); return g === 'male' || g === 'female' ? g : 'none'; };
+  const hasId = (m) => String(m.deviceUserId ?? '').trim() !== '';
+  // Clock-in IDs are numbers on the device: 2 before 10, and anyone without one at the end.
+  const idNum = (m) => (hasId(m) ? (Number.isFinite(Number(m.deviceUserId)) ? Number(m.deviceUserId) : Infinity) : Infinity);
   // Applied to the visible list only (export/family lookups elsewhere still use `list`'s own
   // fixed alphabetical order) — a display preference, not a change to how records are stored.
   const SORTS = {
@@ -216,6 +227,8 @@ export async function membersView(ctx) {
     'joined-desc': { label: 'Recently joined', cmp: (a, b) => (b.joined ?? '').localeCompare(a.joined ?? '') },
     'joined-asc': { label: 'Oldest joined', cmp: (a, b) => (a.joined ?? '').localeCompare(b.joined ?? '') },
     status: { label: 'Status', cmp: (a, b) => (a.status ?? '').localeCompare(b.status ?? '') || byName(a, b) },
+    gender: { label: 'Gender (women, then men)', cmp: (a, b) => genderOf(a).localeCompare(genderOf(b)) || byName(a, b) },
+    clockin: { label: 'Clock-in ID (lowest first)', cmp: (a, b) => idNum(a) - idNum(b) || String(a.deviceUserId ?? '').localeCompare(String(b.deviceUserId ?? '')) || byName(a, b) },
   };
 
   const openForm = (member) => {
@@ -499,14 +512,19 @@ export async function membersView(ctx) {
   const pdfMeta = h('div', { class: 'pdf-header-meta' });
   const draw = () => {
     const rows = list.filter((m) => (!state.q || `${m.name} ${m.phone} ${m.phone2 ?? ''} ${m.email} ${hName[m.householdId] ?? ''}`.toLowerCase().includes(state.q))
-      && (!state.status || m.status === state.status) && (!state.ministry || m.ministryIds?.includes(state.ministry)))
+      && (!state.status || m.status === state.status) && (!state.ministry || m.ministryIds?.includes(state.ministry))
+      && (!state.gender || genderOf(m) === state.gender)
+      && (!state.clockin || (state.clockin === 'has') === hasId(m))
+      && (!state.only || state.only.ids.has(m.id)))
       .sort(SORTS[state.sort].cmp);
     count.textContent = `${rows.length} of ${list.length}`;
+    onlyBar.hidden = !state.only;
+    if (state.only) onlyText.textContent = `${state.only.label} · ${rows.length} ${rows.length === 1 ? 'person' : 'people'}`;
     pdfMeta.textContent = `${rows.length} member${rows.length === 1 ? '' : 's'}`;
     listEl.replaceChildren(...rows.map((m) => h('li', { class: `people-row click ${m.id === selectedMemberId ? 'selected' : ''}`, onclick: () => selectMember(m) },
       sel && h('span', { class: 'sel-col noprint', onclick: (e) => e.stopPropagation() }, sel.box(m.id)),
       avatar(m.name, m.photo, 34),
-      h('div', { class: 'people-row-who' }, h('b', {}, m.name), h('span', { class: 'hint' }, m.phone || hName[m.householdId] || '')),
+      h('div', { class: 'people-row-who' }, h('b', {}, m.name), h('span', { class: 'hint' }, state.only?.kind === 'birthday' && m.birthday ? `Turns ${ageFromBirthday(m.birthday)} today 🎂` : [m.phone || hName[m.householdId] || '', hasId(m) && `ID ${m.deviceUserId}`].filter(Boolean).join(' · '))),
       statusPill(m.status))));
     if (!rows.length) listEl.append(h('li', {}, empty(list.length ? 'No one matches those filters.' : 'No members yet — add your first member.')));
     sel?.sync(rows.map((m) => m.id));
@@ -613,12 +631,22 @@ export async function membersView(ctx) {
   const printTable = h('table', { class: 'print-table' },
     h('thead', {}, h('tr', {}, ['Name', 'Phone', 'Status', 'Household', 'Ministries'].map((t) => h('th', {}, t)))), printBody);
 
-  const filtersBlock = h('div', { class: 'people-filters' },
+  // "Birthdays today · 2 people  [Show everyone]" -- only when the list was opened for a named group.
+  const onlyText = h('span');
+  const onlyBar = h('div', { class: 'people-only', hidden: true }, onlyText,
+    h('button', { type: 'button', class: 'link-btn', onclick: () => { state.only = null; draw(); } }, 'Show everyone'));
+  const filtersBlock = h('div', { class: 'people-filters' }, onlyBar,
     h('label', {}, 'Currently showing'),
-    h('select', { onchange: (e) => { state.status = e.target.value; draw(); } }, h('option', { value: '' }, 'Everyone'), opts(STATUSES)),
+    h('select', { onchange: (e) => { state.status = e.target.value; draw(); } }, h('option', { value: '' }, 'Everyone'), opts(STATUSES, state.status)),
     h('input', { type: 'search', placeholder: 'Search name, phone, family…', value: initialQuery, oninput: (e) => { state.q = e.target.value.toLowerCase(); draw(); } }),
     ministries.length > 1 && h('select', { onchange: (e) => { state.ministry = e.target.value; draw(); } }, h('option', { value: '' }, 'All ministries'), opts(ministries.slice().sort(byName).map((m) => [m.id, m.name]))),
-    h('select', { onchange: (e) => { state.sort = e.target.value; draw(); } }, opts(Object.entries(SORTS).map(([k, v]) => [k, v.label]), state.sort)),
+    // Gender and clock-in ID side by side (Home's "Add IDs" opens the list with "No clock-in ID" chosen).
+    h('div', { class: 'people-filter-pair' },
+      h('select', { 'aria-label': 'Gender', onchange: (e) => { state.gender = e.target.value; draw(); } },
+        opts([['', 'All genders'], ['male', 'Male'], ['female', 'Female'], ['none', 'Gender not recorded']], state.gender)),
+      h('select', { 'aria-label': 'Clock-in ID', onchange: (e) => { state.clockin = e.target.value; draw(); } },
+        opts([['', 'Any clock-in ID'], ['has', 'Has a clock-in ID'], ['missing', 'No clock-in ID']], state.clockin))),
+    h('select', { 'aria-label': 'Sort by', onchange: (e) => { state.sort = e.target.value; draw(); } }, opts(Object.entries(SORTS).map(([k, v]) => [k, v.label]), state.sort)),
     count);
 
   const listPane = h('div', { class: 'card people-list-pane' },
@@ -645,6 +673,8 @@ export async function membersView(ctx) {
     canWrite && h('button', { class: 'btn', 'data-quick': 'add-member', onclick: () => openForm() }, icon('plus', { size: 15 }), 'Add member'))),
     directoryHeader, printTable, shell);
 
+  // Opened for a named group (e.g. today's birthdays): show the first of them straight away.
+  if (state.only && !selectedMemberId) selectedMemberId = list.find((m) => state.only.ids.has(m.id))?.id ?? null;
   const restoreSelected = selectedMemberId && list.find((m) => m.id === selectedMemberId);
   if (restoreSelected) selectMember(restoreSelected, { keepTab: true, restoring: true });
   else { draw(); renderEmptyDetail(); }

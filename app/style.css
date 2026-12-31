@@ -459,6 +459,13 @@ td.sel-col input[type=checkbox], th.sel-col input[type=checkbox] { display:block
 .people-list-pane { display:flex; flex-direction:column; gap:10px; }
 .people-filters { display:flex; flex-direction:column; gap:6px; }
 .people-filters label { margin:0 0 -2px; }
+.people-filter-pair { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+/* "Birthdays today · 2 people   Show everyone": the list was opened for a named group (also used on Ministries). */
+.people-only { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:10px;
+  background:color-mix(in srgb, var(--primary) 10%, var(--panel)); color:var(--primary-text); font-size:13px; font-weight:650; }
+.people-only[hidden] { display:none; }
+.filter-banner { margin-bottom:14px; }
+.link-btn { border:0; background:none; padding:0; font:inherit; font-weight:650; color:var(--primary-text); text-decoration:underline; cursor:pointer; }
 .people-select-all { padding-top:2px; border-top:1px solid var(--line); }
 .people-list { list-style:none; margin:0; padding:0; max-height:min(64vh,640px); overflow-y:auto; }
 .people-row { display:flex; align-items:center; gap:10px; padding:9px 8px; border-radius:9px; cursor:pointer; }
@@ -735,6 +742,7 @@ svg.chart:not(.donut):not(.ring) { margin-inline:auto; } /* a bar chart sits in 
 .stat.tile .stat-ico { width:46px; height:46px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center;
   background:#fff; color:var(--section-accent, var(--primary)); box-shadow:0 1px 4px rgba(0,0,0,.08); order:2; margin-left:auto; position:relative; z-index:1; }
 .stat.tile .stat-body span { color:rgba(255,255,255,.9) !important; }
+.stat.tile .tile-extra { display:block; width:fit-content; margin-top:6px; padding:2px 9px; border-radius:99px; background:rgba(255,255,255,.2); color:#fff; font-size:12px; font-weight:650; white-space:nowrap; }
 .stat.tile.click:hover { transform:translateY(-1px); box-shadow:0 4px 12px color-mix(in srgb, var(--section-accent, var(--primary)) 20%, transparent); }
 .stat.tile .stat-body { min-width:0; }
 .stat.tile b { font-size:clamp(19px, 1.7vw, 26px); font-weight:750; letter-spacing:-.02em; color:#fff; white-space:nowrap; }
