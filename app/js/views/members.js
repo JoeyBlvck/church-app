@@ -69,7 +69,10 @@ export function memberForm({ repo, user, ministries, households, member = {}, on
       gender: val(f, 'gender'), birthday: val(f, 'birthday'), status: val(f, 'status'), joined: val(f, 'joined') || today(),
       householdId, notes: val(f, 'notes'), ministryIds,
       hometown: val(f, 'hometown'), maritalStatus: val(f, 'maritalStatus'), children: val(f, 'children'), occupation: val(f, 'occupation'),
-      fatherName: val(f, 'fatherName'), motherName: val(f, 'motherName'), deviceUserId: val(f, 'deviceUserId') || undefined, photo: photo ?? undefined });
+      fatherName: val(f, 'fatherName'), motherName: val(f, 'motherName'), deviceUserId: val(f, 'deviceUserId') || undefined, photo: photo ?? undefined,
+      // Where they stay is kept on the member (it used to go only to their household, so a member with
+      // no household lost it). A leader's form has no Address box: their edit keeps what was there.
+      address: f.elements.address ? (val(f, 'address') || undefined) : member.address });
     toast(member.id ? 'Member updated' : 'Member added'); onDone?.(id);
   } },
     photoPicker(photo, (p) => { photo = p; }, { round: true, label: 'Passport picture' }),
@@ -89,7 +92,7 @@ export function memberForm({ repo, user, ministries, households, member = {}, on
       field('Date joined', h('input', { name: 'joined', type: 'date', value: member.joined ?? today() })),
       !isLeader && field('Household / family', h('select', { name: 'householdId' }, h('option', { value: '' }, '— none —'), opts(households.slice().sort(byName).map((x) => [x.id, x.name]), member.householdId))),
       !isLeader && field('…or new household', h('input', { name: 'newHousehold', placeholder: 'e.g. Mensah family' })),
-      !isLeader && field('Address', h('input', { name: 'address', value: households.find((x) => x.id === member.householdId)?.address ?? '' })),
+      !isLeader && field('Address', h('input', { name: 'address', placeholder: 'Where they stay', value: member.address ?? households.find((x) => x.id === member.householdId)?.address ?? '' })),
       field('Hometown', h('input', { name: 'hometown', value: member.hometown ?? '' })),
       field('Marital status', h('select', { name: 'maritalStatus' }, opts([...new Set([...MARITAL, member.maritalStatus].filter((g) => g !== undefined))].map((g) => [g, g || '—']), member.maritalStatus ?? ''))),
       field('Number of children', h('input', { name: 'children', type: 'number', min: '0', inputmode: 'numeric', value: member.children ?? '' })),
@@ -216,6 +219,9 @@ export async function membersView(ctx) {
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
   const mName = Object.fromEntries(ministries.map((m) => [m.id, m.name]));
   const hName = Object.fromEntries(households.map((x) => [x.id, x.name]));
+  // Where a member stays: their own address, or else their household's.
+  const hAddr = Object.fromEntries(households.map((x) => [x.id, x.address]));
+  const addressOf = (m) => m.address || hAddr[m.householdId] || '';
   const list = members.slice().sort(byName);
   const preset = presetFilters ?? {}; presetFilters = null;
   const state = { q: initialQuery.toLowerCase(), status: preset.status ?? '', ministry: '', gender: preset.gender ?? '', clockin: preset.clockin ?? '', sort: preset.sort ?? 'name-asc',
@@ -281,7 +287,7 @@ export async function membersView(ctx) {
     ['gender', 'Gender', (m) => (m.gender ? m.gender[0].toUpperCase() + m.gender.slice(1) : '')], ['birthday', 'Birthday', (m) => (m.birthday ? fmtDate(m.birthday) : '')],
     ['status', 'Status', (m) => (m.status ? m.status[0].toUpperCase() + m.status.slice(1) : '')], ['ministries', 'Ministries', (m) => (m.ministryIds ?? []).map((i) => mName[i]).filter(Boolean).join(', ')],
     ['deviceUserId', 'Clock-in ID', (m) => m.deviceUserId ?? ''], ['household', 'Family', (m) => hName[m.householdId] ?? ''],
-    ['address', 'Where they stay', (m) => m.address ?? ''], ['occupation', 'Occupation', (m) => m.occupation ?? ''], ['joined', 'Joined', (m) => (m.joined ? fmtDate(m.joined) : '')],
+    ['address', 'Where they stay', (m) => addressOf(m)], ['occupation', 'Occupation', (m) => m.occupation ?? ''], ['joined', 'Joined', (m) => (m.joined ? fmtDate(m.joined) : '')],
   ];
   const exportPicked = (ids) => {
     const people = members.filter((m) => ids.includes(m.id)).sort(byName);
@@ -345,7 +351,7 @@ export async function membersView(ctx) {
       cardHead,
       h('p', {}, avatar(m.name, m.photo, 64)), // cardHead above already covers the photo for print
       h('div', { class: 'kv' },
-        [['Phone', m.phone], ['Other phone', m.phone2], ['Email', m.email], ['Status', m.status], ['Birthday', m.birthday && fmtDate(m.birthday)], ['Joined', m.joined && fmtDate(m.joined)],
+        [['Phone', m.phone], ['Other phone', m.phone2], ['Email', m.email], ['Address', addressOf(m)], ['Status', m.status], ['Birthday', m.birthday && fmtDate(m.birthday)], ['Joined', m.joined && fmtDate(m.joined)],
           ['Hometown', m.hometown], ['Marital status', m.maritalStatus], ['Children', m.children], ['Occupation', m.occupation], ["Father's name", m.fatherName], ["Mother's name", m.motherName],
           ['Household', hName[m.householdId]], ['Clock-in device ID', m.deviceUserId], ['Notes', m.notes]].filter(([, v]) => v).map(([k, v]) => h('div', {}, h('span', { class: 'hint' }, k), h('div', {}, v)))),
       (m.ministryIds ?? []).length > 0 && h('p', {}, (m.ministryIds ?? []).map((id) => h('span', { class: 'pill' }, mName[id] ?? '?'))),
@@ -499,7 +505,7 @@ export async function membersView(ctx) {
           ['Other phone', m.phone2],
           // A line break is allowed just before the @, so a long address wraps as name / @domain, not mid-word.
           ['Email', m.email && (m.email.includes('@') ? h('span', {}, m.email.slice(0, m.email.indexOf('@')), h('wbr'), m.email.slice(m.email.indexOf('@'))) : m.email)],
-          ['Address', household?.address]]],
+          ['Address', addressOf(m)]]],
         ['Family', [
           ['Household', household?.name],
           ["Father's name", m.fatherName],
@@ -557,7 +563,7 @@ export async function membersView(ctx) {
     h('td', {}, (m.ministryIds ?? []).map((id) => mName[id]).filter(Boolean).join(', ')))));
   const draw = (keepShown) => {
     if (keepShown !== true) shown = PAGE;
-    const rows = list.filter((m) => (!state.q || `${m.name} ${m.phone} ${m.phone2 ?? ''} ${m.email} ${hName[m.householdId] ?? ''} ${m.deviceUserId ? `id ${m.deviceUserId} ${m.deviceUserId}` : ''}`.toLowerCase().includes(state.q))
+    const rows = list.filter((m) => (!state.q || `${m.name} ${m.phone} ${m.phone2 ?? ''} ${m.email} ${hName[m.householdId] ?? ''} ${addressOf(m)} ${m.deviceUserId ? `id ${m.deviceUserId} ${m.deviceUserId}` : ''}`.toLowerCase().includes(state.q))
       && (!state.status || m.status === state.status) && (!state.ministry || m.ministryIds?.includes(state.ministry))
       && (!state.gender || genderOf(m) === state.gender)
       && (!state.clockin || (state.clockin === 'has') === hasId(m))
