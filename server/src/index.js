@@ -22,7 +22,7 @@ const port = Number(process.env.PORT ?? 8787);
 // computer itself (so Windows never asks about the firewall and nothing else on the church WiFi can
 // reach the data), and keeps dated backups -- see backup.js.
 const localEdition = process.env.LOCAL_EDITION === '1';
-let backup = null, clockin = null, findDevicesImpl = null;
+let backup = null, clockin = null, findDevicesImpl = null, license = null;
 if (localEdition) {
   const dataDir = process.env.DATA_DIR;
   const dbPath = process.env.DB_PATH;
@@ -35,6 +35,8 @@ if (localEdition) {
   clockin = ci.createClockIn({ db, dataDir, log: (m) => console.error(m) });
   findDevicesImpl = () => ci.findDevices();
   clockin.start();
+  // Licence key / 30-day trial (license.js): checked on this computer, no internet needed.
+  license = (await import('./license.js')).createLicense({ db, dataDir });
 }
-createApp(db, { secret: secret ?? 'dev-secret-change-me', appUrl, backup, clockin, findDevicesImpl, localEdition })
+createApp(db, { secret: secret ?? 'dev-secret-change-me', appUrl, backup, clockin, findDevicesImpl, license, localEdition })
   .listen(port, localEdition ? '127.0.0.1' : undefined, () => console.log(`church server on :${port}${localEdition ? ' (this computer only)' : ''}`));

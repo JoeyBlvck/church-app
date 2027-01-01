@@ -30,9 +30,31 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
     // Only the offline (one PC) edition has backups; anywhere else this is a 404 and the card never shows.
     canManageChurch ? repo.backupStatus().catch(() => null) : Promise.resolve(null)]);
   const cs = settingsList.find((s) => s.id === 'church') ?? {};
+  // ---- Licence (offline edition): who it is for, until when, and where to enter a key ----
+  const licence = isLocalEdition ? await repo.licence().catch(() => null) : null;
+  const licenceCard = licence && licence.state !== 'none' && (() => {
+    const planName = licence.plan === 'full' ? 'Full licence' : licence.plan === 'pilot' ? 'Pilot licence' : 'Free trial';
+    const stateLine = !licence.canWrite ? `Ended on ${fmtDate(licence.until)}` : `Valid until ${fmtDate(licence.until)} (${licence.daysLeft} day${licence.daysLeft === 1 ? '' : 's'} left)`;
+    const keyIn = h('textarea', { name: 'key', rows: 3, placeholder: 'CF1.…  (paste the whole key from Joey Studios)', spellcheck: false, autocomplete: 'off', class: 'licence-key-in' });
+    const form = canManageChurch && h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector('button'); btn.disabled = true;
+      try { const st = await repo.activateLicence(keyIn.value); toast(`Licence saved: ${st.plan === 'full' ? 'full licence' : 'pilot licence'} until ${fmtDate(st.until)}.`); rerender(); }
+      catch (ex) { toast(ex.message, 'err'); btn.disabled = false; }
+    } }, field(licence.state === 'active' ? 'Enter a new key (to renew)' : 'Licence key', keyIn), h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save key')));
+    return h('div', { class: 'card', id: 'licence' }, h('b', {}, 'Licence'),
+      h('div', { class: `licence-status ${!licence.canWrite ? 'bad' : licence.remind ? 'warn' : 'good'}` },
+        h('b', {}, planName), h('span', {}, licence.church), h('span', {}, stateLine)),
+      licence.badKey && h('p', { class: 'hint warn-text' }, licence.badKey),
+      h('p', { class: 'hint' }, 'The ChurchFlow is licensed by Joey Studios (call or WhatsApp 0547580808). A key is made for this church’s name and its super admin’s email, and works without internet. When it ends, records can still be opened, printed and exported, but nothing new is saved until a new key is entered.'),
+      form || h('p', { class: 'hint' }, 'The super admin or an admin can enter a new key here.'));
+  })();
 
   let myPhoto = user.photo ?? null;
   const profile = h('form', { onsubmit: async (e) => { e.preventDefault();
+    // The licence key is made for the super admin's email: changing it means asking Joey Studios for a new key.
+    if (user.role === 'owner' && licence?.state === 'active' && val(profile, 'email').toLowerCase() !== (user.email ?? '').toLowerCase()
+      && !(await confirmDialog('The licence key for this church is made for your current email. If you change it, the key stops working and the church needs a new key from Joey Studios (0547580808). Change the email anyway?', 'Change email'))) return;
     try { await repo.updateProfile(val(profile, 'name'), val(profile, 'email'), myPhoto); toast('Profile updated'); rerender(); } catch (ex) { toast(ex.message, 'err'); } } },
     photoPicker(myPhoto, (p) => { myPhoto = p; }, { round: true, label: 'Your photo' }),
     h('div', { class: 'row' }, field('Your name', h('input', { name: 'name', required: true, value: user.name, autocomplete: 'name' })),
@@ -495,6 +517,7 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
     isLocalEdition && user.role === 'owner' && recoveryCard(),
     ]],
     ['church', 'Church', [
+    licenceCard,
     churchCard,
     yearThemeCard,
     brandCard,

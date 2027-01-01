@@ -65,6 +65,25 @@ const SIDEBAR_HIDDEN = ['staff'];
 // role has — "Home, Members, Finance, Settings" for a role that has all four (owner/admin),
 // fewer of them (plus filler tabs) for a role missing one, such as leader having no dashboard.
 const MOBILE_PRIMARY_PRIORITY = ['dashboard', 'members', 'finance', 'settings'];
+// The strip under the top bar about the licence: the trial days left and the reminder (super admin /
+// admin only), and for everyone once it has ended. Nothing when all is well.
+function licenceBar(l, user, openSettings) {
+  if (!l || l.state === 'none' || l.state === 'setup') return null;
+  const admin = ['owner', 'admin'].includes(user.role);
+  const when = l.until ? fmtDate(l.until) : '';
+  const contact = 'Joey Studios: call or WhatsApp 0547580808';
+  let tone = '', text = '';
+  if (!l.canWrite) { tone = 'bad'; text = l.state === 'trial-over' ? `The free trial ended on ${when}. Records can still be opened, printed and exported, but nothing new is saved until a licence key is entered. ${contact}.` : `The licence ended on ${when}. Records can still be opened, printed and exported, but nothing new is saved until a new key is entered. ${contact}.`; }
+  else if (!admin) return null;
+  else if (l.state === 'trial') { tone = l.remind && l.daysLeft <= 7 ? 'warn' : 'info'; text = `Free trial: ${l.daysLeft} day${l.daysLeft === 1 ? '' : 's'} left (until ${when}). Enter the church's licence key in Settings to keep using The ChurchFlow. ${contact}.`; }
+  else if (l.remind) { tone = 'warn'; text = `The licence ${l.plan === 'pilot' ? '(pilot year) ' : ''}ends on ${when}: ${l.daysLeft} day${l.daysLeft === 1 ? '' : 's'} left. ${contact} to renew.`; }
+  else return null;
+  return h('div', { class: `licence-bar ${tone}`, role: 'status' }, icon('shield', { size: 16 }), h('span', {}, text),
+    admin && h('button', { type: 'button', class: 'btn sm', onclick: openSettings }, l.canWrite ? 'Enter key' : 'Enter a new key'));
+}
+// A save refused while the licence has ended (or any other unexpected refusal) shows as a message
+// instead of failing silently.
+addEventListener('unhandledrejection', (e) => { const m = e.reason?.message; if (m) toast(m, 'err'); });
 const POPUP_TITLE = { 'post-notice': 'Post a notice' };
 const LABEL = { dashboard: 'Home', services: 'Services', members: 'Members', ministries: 'Ministries', attendance: 'Attendance', finance: 'Finance', announcements: 'Notices', programmes: 'Programmes', reports: 'Reports', staff: 'Staff', settings: 'Settings' };
 const ICON = { dashboard: 'home', services: 'clock', members: 'members', ministries: 'church', attendance: 'attendance', finance: 'finance', announcements: 'notices', programmes: 'calendar', reports: 'reports', staff: 'staff', settings: 'settings' };
@@ -421,6 +440,11 @@ async function renderScreen() {
     tabs,
     initialQuery: tab === 'members' ? pendingMemberQuery : '', initialMinistryId: (tab === 'attendance' || tab === 'finance') ? pendingMinistryId : '' };
   pendingMemberQuery = ''; pendingMinistryId = '';
+  // Offline edition: the licence (or 30-day trial). Once it has ended nothing new can be saved, and
+  // everyone sees why; admins also see the trial days left and a reminder 30 days before the end.
+  const licence = isLocalEdition ? await repo.licence().catch(() => null) : null;
+  repo.setReadOnly(licence && !licence.canWrite
+    ? 'The ChurchFlow licence for this church has ended, so nothing new can be saved. Records can still be opened, printed and exported. Ask Joey Studios (0547580808) for a new key.' : null);
   let view;
   try { const viewFn = await loadView(tab); view = await viewFn(ctx); } catch (e) { console.error(e); view = h('div', { class: 'card' }, h('p', { class: 'err' }, 'Something went wrong showing this screen.'), h('pre', { class: 'hint' }, String(e.message))); }
   if (id !== renderId) return; // a newer render started while this one was loading
@@ -580,7 +604,7 @@ async function renderScreen() {
         h('button', { type: 'button', class: 'nav-me-who', title: 'My profile', onclick: () => openSettingsAt('my-profile') },
           avatar(user.name, user.photo, 36), h('span', { class: 'nav-me-text' }, h('b', {}, user.name), h('small', {}, roleLabel(user.role)))),
         h('button', { type: 'button', class: 'nav-me-out', title: 'Sign out', 'aria-label': 'Sign out', onclick: signOut }, icon('signout', { size: 18 })))),
-    h('main', {}, h('div', { class: 'bar top' }, topBar), h('div', { class: quiet ? '' : arrive ? 'view-enter view-arrive' : 'view-enter' }, view)),
+    h('main', {}, h('div', { class: 'bar top' }, topBar), licenceBar(licence, user, () => ctx.quick('settings', 'reveal:licence')), h('div', { class: quiet ? '' : arrive ? 'view-enter view-arrive' : 'view-enter' }, view)),
     mobileTabbar,
     isLocalEdition && await desktopStatusBar(user, pending)));
   // A tab chosen while drawing (the role's default screen on first open) is the one just drawn: don't

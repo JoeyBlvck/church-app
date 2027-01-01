@@ -1635,3 +1635,15 @@ button.fd-cell.free:hover { border-color:var(--good, #16a34a); box-shadow:0 0 0 
 .fd-day { font-weight:750; font-size:13px; }
 .fd-name { font-size:11px; line-height:1.25; font-weight:600; color:var(--primary-text, var(--primary)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media (max-width:760px) { .fd-cell { min-height:46px; padding:4px; } .fd-name { display:none; } .fd-cell.busy .fd-day::after { content:' •'; color:var(--primary); } }
+/* Licence: the strip under the top bar (trial days left, reminder, or ended) and the Settings card */
+.licence-bar { display:flex; align-items:center; gap:10px; margin:-8px 0 16px; padding:10px 14px; border-radius:12px; font-size:13.5px; line-height:1.4;
+  background:color-mix(in srgb, var(--primary) 8%, var(--panel)); border:1px solid color-mix(in srgb, var(--primary) 25%, var(--line)); color:var(--ink); }
+.licence-bar > span { flex:1 1 auto; }
+.licence-bar .btn { flex:none; }
+.licence-bar.warn { background:color-mix(in srgb, #f59e0b 14%, var(--panel)); border-color:color-mix(in srgb, #f59e0b 45%, var(--line)); }
+.licence-bar.bad { background:color-mix(in srgb, #dc2626 12%, var(--panel)); border-color:color-mix(in srgb, #dc2626 45%, var(--line)); }
+.licence-status { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; margin:8px 0; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, #16a34a 10%, var(--panel)); }
+.licence-status.warn { background:color-mix(in srgb, #f59e0b 14%, var(--panel)); }
+.licence-status.bad { background:color-mix(in srgb, #dc2626 12%, var(--panel)); }
+.licence-key-in { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; word-break:break-all; }
+@media (max-width:760px) { .licence-bar { flex-wrap:wrap; margin-top:0; } }

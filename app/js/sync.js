@@ -4,6 +4,7 @@
 import { rememberOfflineCredential, checkOfflineCredential } from './offlineAuth.js';
 
 export function createRepo(store, { baseUrl, fetchImpl = globalThis.fetch, now = () => Date.now(), uuid = () => crypto.randomUUID() } = {}) {
+  let readOnly = null; // a message while the licence has ended (no saving), else null
   const listeners = new Set();
   const emit = () => listeners.forEach((f) => f());
   let churchNameRefreshedThisSession = false;
@@ -149,6 +150,10 @@ export function createRepo(store, { baseUrl, fetchImpl = globalThis.fetch, now =
     getCheckinConfig: () => http('GET', '/checkin/config'),
     // Offline edition only (the hosted server answers 404 to all of these -- see server/src/backup.js).
     backupStatus: () => http('GET', '/backup/status'),
+    // Licence (offline edition): its state, entering a key, and stopping saves once it has ended.
+    licence: () => http('GET', '/license'),
+    activateLicence: (key) => http('POST', '/license/activate', { key }),
+    setReadOnly: (message) => { readOnly = message || null; },
     runBackup: () => http('POST', '/backup/run', {}),
     setBackupDrive: (extraDir) => http('POST', '/backup/settings', { extraDir: extraDir || null }),
     restoreBackup: (path) => http('POST', '/backup/restore', { path }),
@@ -206,12 +211,14 @@ export function createRepo(store, { baseUrl, fetchImpl = globalThis.fetch, now =
       return r && !r.deleted ? r.data : undefined;
     },
     async save(collection, data) {
+      if (readOnly) throw new Error(readOnly); // the licence has ended: nothing new is saved (see main.js)
       const id = data.id ?? uuid();
       const cur = await store.get(collection, id); // keep the known server version (seq); only a create starts at 0
       await store.put({ collection, id, data: { ...data, id }, updatedAt: now(), deleted: false, dirty: true, seq: cur?.seq ?? 0 });
       emit(); return id;
     },
     async remove(collection, id) {
+      if (readOnly) throw new Error(readOnly);
       const r = await store.get(collection, id);
       if (!r) return;
       await store.put({ ...r, deleted: true, updatedAt: now(), dirty: true });

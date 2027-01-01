@@ -42,7 +42,7 @@ const RATE_LIMITED_ROUTES = new Map([
 export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', sendPasswordResetEmailImpl, sendWelcomeEmailImpl,
   // Offline ("one PC") edition only -- see backup.js and local.js. Both are left unset on the hosted
   // server, where /backup/* simply doesn't exist and any number of churches may register.
-  backup = null, clockin = null, findDevicesImpl = null, localEdition = false, onRestartRequested = () => process.exit(RESTART_EXIT_CODE) } = {}) {
+  backup = null, clockin = null, findDevicesImpl = null, license = null, localEdition = false, onRestartRequested = () => process.exit(RESTART_EXIT_CODE) } = {}) {
   // In-memory and per-app-instance on purpose: this runs as a single Node process (see
   // server/src/index.js), so there's no shared store to coordinate with — if this is ever scaled
   // to more than one instance, this needs to move to something shared (e.g. Redis) instead, or a
@@ -1054,6 +1054,8 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
     // conflict just by claiming a later timestamp.
     'POST /sync/push': (req, body) => {
       const u = auth(req);
+      // Offline edition: after the licence (or trial) has ended, records can be read but not saved.
+      if (license && (body.changes ?? []).length && !license.canWrite()) throw new HttpError(402, 'licence ended');
       const results = [];
       db.exec('BEGIN');
       try {
@@ -1123,6 +1125,14 @@ export function createApp(db, { secret = 'dev-secret-change-me', appUrl = '', se
     'GET /me': (req) => { const u = auth(req); return { user: u, church: q.tenantById.get(u.tenantId)?.name }; },
 
     // setupNeeded: a brand-new offline PC with no church yet (the app shows its first-run setup screen).
+    // ---- licence (offline edition; see license.js) ----
+    'GET /license': (req) => { auth(req); return license ? license.status() : { state: 'none', canWrite: true }; },
+    'POST /license/activate': (req, body) => {
+      const u = auth(req);
+      if (!license) throw new HttpError(404, 'not found');
+      if (!['owner', 'admin'].includes(u.role)) throw new HttpError(403, 'forbidden');
+      try { return license.activate(body?.key); } catch (e) { throw new HttpError(400, e.message); }
+    },
     'GET /health': () => ({ ok: true, localEdition, ...(localEdition && { setupNeeded: !db.prepare('SELECT 1 FROM tenants LIMIT 1').get() }) }),
 
     // ---- backups (offline edition only; see backup.js) ----
