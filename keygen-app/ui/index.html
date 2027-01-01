@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChurchFlow Keygen</title>
+<style>
+  :root { --primary:#0f766e; --primary-2:#115e59; --accent:#f5b83d; --ink:#10202e; --mute:#5b6672; --line:#dde3ea; --bg:#f3f6f9; --panel:#fff; --bad:#c2410c; --good:#15803d; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#e8eef4; --mute:#9aa7b4; --line:#2a3644; --bg:#0f1720; --panel:#16212c; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:14px; padding:22px 28px; color:#fff; background:linear-gradient(120deg, var(--primary-2), var(--primary)); }
+  header .logo { width:44px; height:44px; border-radius:12px; background:rgba(255,255,255,.14); display:grid; place-items:center; font-size:22px; }
+  header h1 { margin:0; font-size:20px; letter-spacing:-.01em; }
+  header p { margin:2px 0 0; opacity:.85; font-size:13px; }
+  header .folder { margin-left:auto; }
+  main { padding:22px 28px 30px; display:grid; gap:18px; max-width:1100px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px 20px; box-shadow:0 1px 2px rgba(16,32,46,.04); }
+  .card h2 { margin:0 0 12px; font-size:15px; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px 14px; }
+  label { display:block; font-size:11.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--mute); margin-bottom:5px; }
+  input, select { width:100%; font:inherit; color:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
+  input:focus, select:focus { outline:2px solid color-mix(in srgb, var(--primary) 40%, transparent); border-color:var(--primary); }
+  .hint { color:var(--mute); font-size:12.5px; margin-top:4px; }
+  .seg { display:inline-flex; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:3px; }
+  .seg button { border:0; background:none; font:inherit; padding:7px 16px; border-radius:8px; cursor:pointer; color:var(--mute); font-weight:600; }
+  .seg button.on { background:var(--panel); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  .btn { font:inherit; font-weight:650; border:0; border-radius:10px; padding:10px 18px; cursor:pointer; background:var(--accent); color:#1f1400; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .btn.ghost { background:var(--bg); color:var(--ink); border:1px solid var(--line); }
+  .btn.sm { padding:6px 12px; font-size:13px; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:16px; }
+  .result { display:none; margin-top:16px; padding:14px; border-radius:12px; background:color-mix(in srgb, var(--good) 9%, var(--panel)); border:1px solid color-mix(in srgb, var(--good) 35%, var(--line)); }
+  .result.show { display:block; }
+  .result .who { font-weight:700; margin-bottom:6px; }
+  .key { font:12px/1.5 ui-monospace, Menlo, monospace; word-break:break-all; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; user-select:all; }
+  .err { display:none; margin-top:12px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--bad) 10%, var(--panel)); color:var(--bad); font-weight:600; }
+  .err.show { display:block; }
+  .missing { border-color:color-mix(in srgb, var(--bad) 45%, var(--line)); }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th { text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); padding:8px 8px; border-bottom:1px solid var(--line); }
+  td { padding:8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  .pill { display:inline-block; padding:2px 9px; border-radius:99px; font-size:12px; font-weight:650; background:color-mix(in srgb, var(--primary) 12%, transparent); color:var(--primary); }
+  .pill.full { background:color-mix(in srgb, var(--accent) 25%, transparent); color:#8a5a00; }
+  .ended { color:var(--bad); font-weight:600; }
+  .bar { display:flex; align-items:center; gap:12px; justify-content:space-between; margin-bottom:10px; }
+  .bar input { max-width:280px; }
+  #toast { position:fixed; right:22px; bottom:22px; background:#10202e; color:#fff; padding:10px 14px; border-radius:10px; opacity:0; transform:translateY(8px); transition:.18s; pointer-events:none; }
+  #toast.show { opacity:1; transform:none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🔑</div>
+  <div><h1>ChurchFlow Keygen</h1><p>Licence keys for The ChurchFlow · Joey Studios</p></div>
+  <button class="btn ghost sm folder" id="folderBtn" type="button">Open keys folder</button>
+</header>
+<main>
+  <div class="card" id="notReady" style="display:none">
+    <h2>The private key is not on this computer</h2>
+    <p>This app signs keys with <b>churchflow-private-key.pem</b> in <span id="folderPath"></span>. Copy that file there from your backup, then open this app again. (Without it no key can be made, which keeps keys safe if this app is copied.)</p>
+  </div>
+
+  <div class="card" id="form">
+    <h2>Make a licence key</h2>
+    <div class="row">
+      <div><label for="church">Church name</label><input id="church" autocomplete="off" placeholder="e.g. Love Assemblies of God"><div class="hint">Exactly as in their app (Settings shows it).</div></div>
+      <div><label for="email">Super admin's email</label><input id="email" type="email" autocomplete="off" placeholder="e.g. pastor@church.org"><div class="hint">The email their super admin signs in with.</div></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div><label>Plan</label><div class="seg" id="plan"><button type="button" data-v="pilot" class="on">Pilot</button><button type="button" data-v="full">Full (paying)</button></div></div>
+      <div><label for="until">Last day it works</label><input id="until" type="date"><div class="hint" id="lengthHint"></div></div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="make" type="button">Make key</button>
+      <span class="hint">Quick lengths:</span>
+      <button class="btn ghost sm" type="button" data-months="1">1 month</button>
+      <button class="btn ghost sm" type="button" data-months="6">6 months</button>
+      <button class="btn ghost sm" type="button" data-months="12">1 year</button>
+      <button class="btn ghost sm" type="button" data-months="24">2 years</button>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="result" id="result">
+      <div class="who" id="who"></div>
+      <div class="key" id="key"></div>
+      <div class="actions">
+        <button class="btn" id="copyMsg" type="button">Copy WhatsApp message</button>
+        <button class="btn ghost" id="copyKey" type="button">Copy key only</button>
+        <span class="hint" id="savedAt"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="bar"><h2 style="margin:0">Keys made</h2><input id="q" type="search" placeholder="Find a church or email…"></div>
+    <table><thead><tr><th>Church</th><th>Super admin</th><th>Plan</th><th>Valid until</th><th>Made</th><th></th></tr></thead><tbody id="list"></tbody></table>
+    <div class="hint" id="empty">No keys made yet.</div>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+  const invoke = window.__TAURI__.core.invoke;
+  const $ = (id) => document.getElementById(id);
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const nice = (s) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2000); };
+  const copy = async (t, what) => { try { await navigator.clipboard.writeText(t); toast(`${what} copied`); } catch { toast('Could not copy: select it and press ⌘C'); } };
+  let plan = 'pilot', rows = [], last = null;
+
+  const setMonths = (n) => { const d = new Date(); d.setMonth(d.getMonth() + n); d.setDate(d.getDate() - 1); $('until').value = iso(d); lengthHint(); };
+  const lengthHint = () => {
+    const v = $('until').value; if (!v) return ($('lengthHint').textContent = '');
+    const days = Math.round((new Date(`${v}T00:00:00`) - new Date(iso(new Date()) + 'T00:00:00')) / 86400000);
+    $('lengthHint').textContent = days > 0 ? `${days} days from today (works to the end of ${nice(v)})` : 'Pick a day after today.';
+  };
+  document.querySelectorAll('[data-months]').forEach((b) => b.onclick = () => setMonths(Number(b.dataset.months)));
+  $('until').oninput = lengthHint;
+  document.querySelectorAll('#plan button').forEach((b) => b.onclick = () => { plan = b.dataset.v; document.querySelectorAll('#plan button').forEach((x) => x.classList.toggle('on', x === b)); });
+  $('folderBtn').onclick = () => invoke('open_folder');
+
+  const message = (m) => `Hello! Here is the licence key for The ChurchFlow (${m.church}).\n\n${m.plan === 'full' ? 'Full licence' : 'Pilot licence'}, valid until ${nice(m.until)}.\n\nTo enter it: open The ChurchFlow, go to Settings > Church > Licence, paste the key below and press Save key.\n\n${m.key}\n\nJoey Studios · 0547580808`;
+
+  $('make').onclick = async () => {
+    const church = $('church').value.trim(), email = $('email').value.trim(), until = $('until').value;
+    ['church', 'email', 'until'].forEach((k) => $(k).classList.toggle('missing', !$(k).value.trim()));
+    $('err').classList.remove('show');
+    try {
+      const nonce = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
+      const r = await invoke('make_key', { church, email, plan, until, issued: iso(new Date()), nonce });
+      last = { church, email: email.toLowerCase(), plan, until, key: r.key };
+      $('who').textContent = `${church} · ${last.email} · ${plan === 'full' ? 'Full' : 'Pilot'} until ${nice(until)}`;
+      $('key').textContent = r.key;
+      $('savedAt').textContent = `Saved in the keys folder.`;
+      $('result').classList.add('show');
+      await copy(message(last), 'WhatsApp message');
+      loadList();
+    } catch (e) { $('err').textContent = String(e); $('err').classList.add('show'); }
+  };
+  $('copyMsg').onclick = () => last && copy(message(last), 'WhatsApp message');
+  $('copyKey').onclick = () => last && copy(last.key, 'Key');
+
+  const drawList = () => {
+    const q = $('q').value.trim().toLowerCase(), today = iso(new Date());
+    const shown = rows.filter((r) => !q || `${r[1]} ${r[2]}`.toLowerCase().includes(q));
+    $('list').replaceChildren(...shown.map((r) => {
+      const [issued, church, email, p, until, key] = r;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><b></b></td><td></td><td><span class="pill ${p === 'full' ? 'full' : ''}">${p === 'full' ? 'Full' : 'Pilot'}</span></td><td class="${until < today ? 'ended' : ''}"></td><td></td><td></td>`;
+      tr.children[0].firstChild.textContent = church; tr.children[1].textContent = email ?? '';
+      tr.children[3].textContent = until ? nice(until) + (until < today ? ' (ended)' : '') : ''; tr.children[4].textContent = issued ? nice(issued) : '';
+      const b = document.createElement('button'); b.className = 'btn ghost sm'; b.textContent = 'Copy message';
+      b.onclick = () => copy(message({ church, email, plan: p, until, key }), 'WhatsApp message');
+      const again = document.createElement('button'); again.className = 'btn ghost sm'; again.textContent = 'Renew'; again.style.marginLeft = '6px';
+      again.title = 'Fill the form with this church to make a new key';
+      again.onclick = () => { $('church').value = church; $('email').value = email ?? ''; setMonths(12); window.scrollTo({ top: 0, behavior: 'smooth' }); $('church').focus(); };
+      tr.children[5].append(b, again);
+      return tr;
+    }));
+    $('empty').style.display = rows.length ? 'none' : '';
+  };
+  $('q').oninput = drawList;
+  const loadList = async () => { rows = await invoke('issued'); drawList(); };
+
+  (async () => {
+    const st = await invoke('status');
+    $('folderPath').textContent = st.folder;
+    if (!st.ready) { $('notReady').style.display = ''; $('make').disabled = true; }
+    setMonths(12);
+    loadList();
+    $('church').focus();
+  })();
+</script>
+</body>
+</html>

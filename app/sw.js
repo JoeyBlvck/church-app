@@ -1,5 +1,5 @@
 // App shell is fetched fresh when online (so updates arrive) and served from cache when offline. Data lives in IndexedDB.
-const CACHE = 'church-shell-v33';
+const CACHE = 'church-shell-v34';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/main.js', 'js/sync.js', 'js/store.js', 'js/ui.js', 'js/icons.js', 'js/config.js', 'js/csv.js', 'js/importers.js', 'js/motion.js', 'js/xlsx.js', 'js/theme.js', 'js/brand.js',
   'js/views/dashboard.js', 'js/views/members.js', 'js/views/ministries.js', 'js/views/attendance.js', 'js/views/finance.js',
   'js/views/reports.js', 'js/views/people.js', 'js/views/programmes.js', 'js/views/settings.js', 'js/views/services.js', 'js/views/giving.js', 'js/views/offertory.js', 'js/programme-link.js', 'js/sessions.js', 'js/attendance-import.js',

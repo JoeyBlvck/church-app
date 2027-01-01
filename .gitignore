@@ -46,3 +46,6 @@ src-tauri/UPDATER_SIGNING_SECRETS.txt
 
 # Offline edition: assembled by scripts/prepare-offline.mjs before building the installer
 src-tauri/local-server/
+
+# ChurchFlow Keygen build output
+keygen-app/src-tauri/target/

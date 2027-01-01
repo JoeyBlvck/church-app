@@ -595,6 +595,9 @@ async function renderScreen() {
   const brandMark = h('span', { class: churchSettings.logo ? 'brand-mark' : 'brand-mark icon' },
     churchSettings.logo ? h('img', { src: churchSettings.logo, alt: '' }) : icon('church', { size: 22 }));
   if (churchSettings.logo) fitLogoToBackground(brandMark, churchSettings.logo, getComputedStyle(document.documentElement).getPropertyValue('--panel'));
+  // The sidebar is drawn afresh with the page, so keep where it was scrolled to: picking an item
+  // low in a long menu shouldn't jump the menu back to the top.
+  const navScroll = root.querySelector('.shell > nav')?.scrollTop || 0;
   root.replaceChildren(h('div', { class: 'shell' },
     h('nav', {}, h('div', { class: 'brand' }, brandMark,
         h('h1', {}, 'The Church', h('span', {}, 'Flow'), h('small', {}, churchSettings.motto || 'Church management'))),
@@ -610,6 +613,7 @@ async function renderScreen() {
   // A tab chosen while drawing (the role's default screen on first open) is the one just drawn: don't
   // let it count as a fresh navigation for whatever redraws next (e.g. switching dark mode).
   navPending = false;
+  if (navScroll) { const n = root.querySelector('.shell > nav'); if (n) n.scrollTop = navScroll; }
   if (arrive) { arriving = false; countUpIn(root.querySelector('.view-arrive')); }
 }
 
