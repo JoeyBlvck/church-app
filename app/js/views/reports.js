@@ -6,7 +6,7 @@
 //                    absent and rate for everyone, click a name for their full attendance
 //   Printables    -- birthday list, sign-in sheet, member ID cards
 // Every report prints (or saves as PDF) with the church's letterhead; the controls are left off paper.
-import { h, field, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader, segmentDonut, genderSplit, printPage, avatar, nice, ministryChoices, namer } from '../ui.js';
+import { h, field, opts, byName, sum, money, today, fmtDate, download, toCsv, empty, attendanceCount, monthKey, signedAmount, pdfHeader, segmentDonut, genderSplit, printPage, avatar, nice, ministryChoices, namer, inIds } from '../ui.js';
 import { icon } from '../icons.js';
 import { typesFor } from './finance.js';
 import { STATUSES } from './members.js';
@@ -205,7 +205,7 @@ export async function reportsView({ repo, user, ministries, members, go, tabs = 
     const regs = recs.filter((x) => x.date >= r.from && x.date <= r.to && inScope(x)).sort((a, b) => a.date.localeCompare(b.date));
     const scopeLabel = att.scope === '' ? 'Whole church' : att.scope === 'all' ? 'Whole church and ministries' : mName[att.scope] ?? 'Ministry';
     const roster = att.scope && att.scope !== 'all' ? people.filter((m) => m.ministryIds?.includes(att.scope)) : people;
-    const statusIn = (x, id) => (x.presentIds?.includes(id) ? 'present' : x.lateIds?.includes(id) ? 'late' : x.excusedIds?.includes(id) ? 'excused' : 'absent');
+    const statusIn = (x, id) => (inIds(x.presentIds, id) ? 'present' : inIds(x.lateIds, id) ? 'late' : inIds(x.excusedIds, id) ? 'excused' : 'absent');
     const scopeSel = h('select', { class: 'noprint', 'aria-label': 'Whose attendance', onchange: (e) => { att.scope = e.target.value; att.memberId = null; redraw(); } },
       h('option', { value: '' }, 'Whole church services'), h('option', { value: 'all' }, 'Everything (church and ministries)'),
       opts(ministryChoices(ministries).map(([id, label]) => [id, `${label} meetings`]), att.scope));

@@ -1,4 +1,4 @@
-import { h, ministryChoices, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthday, modal, menu, confirmDialog, toast, download, toCsv, empty, attendanceCount, avatar, photoPicker, bulkBar, pdfHeader, printPage, niceOpts, amountLooksRight } from '../ui.js';
+import { h, ministryChoices, field, val, opts, byName, sum, money, today, fmtDate, ageFromBirthday, modal, menu, confirmDialog, toast, download, toCsv, empty, attendanceCount, avatar, photoPicker, bulkBar, pdfHeader, printPage, niceOpts, amountLooksRight, inIds } from '../ui.js';
 import { icon } from '../icons.js';
 import { idCards } from './printables.js';
 import { parseCSV } from '../csv.js';
@@ -320,7 +320,7 @@ export async function membersView(ctx) {
   const printCard = async (m, full) => {
     const [tx, att] = await Promise.all([canSeeGiving ? repo.list('transactions') : [], repo.list('attendance')]);
     const mine = tx.filter((t) => t.memberId === m.id && t.type !== 'expense').sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
-    const attended = att.filter((a) => a.presentIds?.includes(m.id) || a.lateIds?.includes(m.id)).sort((a, b) => b.date.localeCompare(a.date));
+    const attended = att.filter((a) => inIds(a.presentIds, m.id) || inIds(a.lateIds, m.id)).sort((a, b) => b.date.localeCompare(a.date));
     const family = m.householdId ? list.filter((x) => x.householdId === m.householdId && x.id !== m.id) : [];
     const cardHead = h('div', { class: 'print-only member-card-head' },
       h('div', { class: 'basic-only' }, pdfHeader(churchName, cs, 'Member Card', null, user.name)),
@@ -395,7 +395,7 @@ export async function membersView(ctx) {
     const [tx, att] = await Promise.all([canSeeGiving ? repo.list('transactions') : [], repo.list('attendance')]);
     const mine = tx.filter((t) => t.memberId === m.id && t.type !== 'expense').sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? 0) - (a.at ?? 0));
     const year = today().slice(0, 4);
-    const attended = att.filter((a) => a.presentIds?.includes(m.id) || a.lateIds?.includes(m.id)).sort((a, b) => b.date.localeCompare(a.date));
+    const attended = att.filter((a) => inIds(a.presentIds, m.id) || inIds(a.lateIds, m.id)).sort((a, b) => b.date.localeCompare(a.date));
     const family = m.householdId ? list.filter((x) => x.householdId === m.householdId && x.id !== m.id) : [];
 
     const givingForm = canSeeGiving && h('form', { class: 'row', onsubmit: async (e) => { e.preventDefault();
@@ -436,7 +436,7 @@ export async function membersView(ctx) {
     const openPhoto = () => modal(m.name, h('div', { class: 'photo-lightbox' }, avatar(m.name, m.photo, 260)));
     const household = households.find((x) => x.id === m.householdId);
     const thisYear = attended.filter((a) => a.date.startsWith(year));
-    const lateThisYear = thisYear.filter((a) => a.lateIds?.includes(m.id)).length;
+    const lateThisYear = thisYear.filter((a) => inIds(a.lateIds, m.id)).length;
     const ministryNames = (m.ministryIds ?? []).map((id) => mName[id]).filter(Boolean);
     const sub = [m.deviceUserId && `Clock-in ID ${m.deviceUserId}`, household?.name, m.joined && `Joined ${fmtDate(m.joined)}`].filter(Boolean).join(' · ');
     const stats = [
@@ -476,7 +476,7 @@ export async function membersView(ctx) {
         ? h('div', { class: 'profile-att' }, attended.slice(0, 30).map((a) => h('div', { class: 'profile-att-row' },
             h('span', { class: 'profile-att-date' }, fmtDate(a.date)),
             h('span', { class: 'profile-att-svc' }, a.service ?? ''),
-            a.lateIds?.includes(m.id) ? h('span', { class: 'pill warn' }, 'Late') : h('span', { class: 'pill good' }, 'Present'))),
+            inIds(a.lateIds, m.id) ? h('span', { class: 'pill warn' }, 'Late') : h('span', { class: 'pill good' }, 'Present'))),
           attended.length > 30 && h('p', { class: 'hint' }, `+ ${attended.length - 30} earlier — see Attendance for the full record.`))
         : empty('No attendance recorded yet.');
     } else if (activeDetailTab === 'giving' && canSeeGiving) {
@@ -547,7 +547,16 @@ export async function membersView(ctx) {
   const printBody = h('tbody');
   const count = h('span', { class: 'hint' });
   const pdfMeta = h('div', { class: 'pdf-header-meta' });
-  const draw = () => {
+  // The list shows PAGE people at a time with "Show more" under them: drawing every row of a large
+  // church (thousands of rows and photos) made the Members screen slow to open. Search, filters,
+  // "select all", export and print still cover everyone who matches.
+  const PAGE = 100;
+  let shown = PAGE, lastRows = [];
+  const fillPrint = () => printBody.replaceChildren(...lastRows.map((m) => h('tr', {},
+    h('td', {}, m.name), h('td', {}, m.phone), h('td', {}, m.status), h('td', {}, hName[m.householdId] ?? ''),
+    h('td', {}, (m.ministryIds ?? []).map((id) => mName[id]).filter(Boolean).join(', ')))));
+  const draw = (keepShown) => {
+    if (keepShown !== true) shown = PAGE;
     const rows = list.filter((m) => (!state.q || `${m.name} ${m.phone} ${m.phone2 ?? ''} ${m.email} ${hName[m.householdId] ?? ''} ${m.deviceUserId ? `id ${m.deviceUserId} ${m.deviceUserId}` : ''}`.toLowerCase().includes(state.q))
       && (!state.status || m.status === state.status) && (!state.ministry || m.ministryIds?.includes(state.ministry))
       && (!state.gender || genderOf(m) === state.gender)
@@ -558,17 +567,19 @@ export async function membersView(ctx) {
     onlyBar.hidden = !state.only;
     if (state.only) onlyText.textContent = `${state.only.label} · ${rows.length} ${rows.length === 1 ? 'person' : 'people'}`;
     pdfMeta.textContent = `${rows.length} member${rows.length === 1 ? '' : 's'}`;
-    listEl.replaceChildren(...rows.map((m) => h('li', { class: `people-row click ${m.id === selectedMemberId ? 'selected' : ''}`, onclick: () => selectMember(m) },
+    lastRows = rows;
+    listEl.replaceChildren(...rows.slice(0, shown).map((m) => h('li', { class: `people-row click ${m.id === selectedMemberId ? 'selected' : ''}`, onclick: () => selectMember(m) },
       sel && h('span', { class: 'sel-col noprint', onclick: (e) => e.stopPropagation() }, sel.box(m.id)),
       avatar(m.name, m.photo, 34),
       h('div', { class: 'people-row-who' }, h('b', {}, m.name), h('span', { class: 'hint' }, state.only?.kind === 'birthday' && m.birthday ? `Turns ${ageFromBirthday(m.birthday)} today 🎂`
         : state.only?.kind === 'birthday-soon' && m.birthday ? `Turns ${ageFromBirthday(m.birthday) + 1} on ${new Date(`${today().slice(0, 4)}-${m.birthday.slice(5)}T00:00:00`) < new Date(`${today()}T00:00:00`) ? fmtDate(`${Number(today().slice(0, 4)) + 1}-${m.birthday.slice(5)}`) : fmtDate(`${today().slice(0, 4)}-${m.birthday.slice(5)}`)} 🎂` : [m.phone || hName[m.householdId] || '', hasId(m) && `ID ${m.deviceUserId}`].filter(Boolean).join(' · '))),
       statusPill(m.status))));
+    if (rows.length > shown) listEl.append(h('li', { class: 'show-more noprint' },
+      h('button', { type: 'button', class: 'btn ghost', onclick: () => { shown += PAGE; draw(true); } }, `Show ${Math.min(PAGE, rows.length - shown)} more`),
+      h('span', { class: 'hint' }, `Showing ${shown} of ${rows.length}`)));
     if (!rows.length) listEl.append(h('li', {}, empty(list.length ? 'No one matches those filters.' : 'No members yet — add your first member.')));
     sel?.sync(rows.map((m) => m.id));
-    printBody.replaceChildren(...rows.map((m) => h('tr', {},
-      h('td', {}, m.name), h('td', {}, m.phone), h('td', {}, m.status), h('td', {}, hName[m.householdId] ?? ''),
-      h('td', {}, (m.ministryIds ?? []).map((id) => mName[id]).filter(Boolean).join(', ')))));
+    printBody.replaceChildren(); // filled just before printing (fillPrint)
   };
 
   const exportCsv = () => download(`members-${today()}.csv`, toCsv([['name', 'phone', 'other phone', 'email', 'status', 'birthday', 'household', 'ministries'],
@@ -704,7 +715,7 @@ export async function membersView(ctx) {
     // nav, toolbar and filters and shows pdfHeader+printTable instead, in the church's teal/gold palette.
     menu('Import / Export', [
       { label: 'Export members (spreadsheet)', icon: 'download', onclick: exportCsv },
-      { label: 'Export PDF / print', icon: 'print', onclick: () => printPage() },
+      { label: 'Export PDF / print', icon: 'print', onclick: () => { fillPrint(); printPage(); } },
       canWrite && { label: 'Upload member spreadsheet', icon: 'upload', onclick: () => fileInput.click() },
       canWrite && { label: 'Download blank template', icon: 'download', onclick: downloadTemplate },
     ], { cls: 'ghost' }), fileInput,

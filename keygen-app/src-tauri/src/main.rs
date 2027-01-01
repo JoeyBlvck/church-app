@@ -36,8 +36,10 @@ fn make_key(church: String, email: String, plan: String, until: String, issued: 
   if church.is_empty() { return Err("Type the church's name exactly as it is in their app.".into()); }
   let at = email.find('@');
   if email.contains(' ') || at.is_none() || !email[at.unwrap()..].contains('.') { return Err("Type the email their super admin signs in with, like pastor@church.org.".into()); }
-  if !valid_date(&until) { return Err("Pick the last day the key works.".into()); }
-  if !valid_date(&issued) || until.as_str() <= issued.as_str() { return Err("The last day must be after today.".into()); }
+  // "never" makes an unlimited key, with no last day.
+  let unlimited = until == "never";
+  if !unlimited && !valid_date(&until) { return Err("Pick the last day the key works.".into()); }
+  if !valid_date(&issued) || (!unlimited && until.as_str() <= issued.as_str()) { return Err("The last day must be after today.".into()); }
   let plan = if plan == "full" { "full" } else { "pilot" };
   let pem = fs::read_to_string(private_key_path())
     .map_err(|_| format!("The private key was not found in {}. This app only makes keys on the computer that holds it.", keys_dir().display()))?;
@@ -57,10 +59,11 @@ fn make_key(church: String, email: String, plan: String, until: String, issued: 
   let keys = dir.join("keys");
   fs::create_dir_all(&keys).map_err(|e| e.to_string())?;
   let safe: String = church.chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').collect();
-  let file = keys.join(format!("{} - {} until {}.txt", safe.trim(), plan, until));
+  let file = keys.join(if unlimited { format!("{} - {} unlimited.txt", safe.trim(), plan) } else { format!("{} - {} until {}.txt", safe.trim(), plan, until) });
+  let length = if unlimited { "unlimited (no end date)".to_string() } else { format!("valid until {}", until) };
   let text = format!(
-    "The ChurchFlow licence key for {} (super admin: {})\n{}, valid until {}\n\nIn The ChurchFlow: Settings > Church > Licence > paste the key > Save key.\n\n{}\n\nJoey Studios · 0547580808\n",
-    church, email, if plan == "full" { "Full licence" } else { "Pilot licence" }, until, key);
+    "The ChurchFlow licence key for {} (super admin: {})\n{}, {}\n\nIn The ChurchFlow: Settings > Church > Licence > paste the key > Save key.\n\n{}\n\nJoey Studios · 0547580808\n",
+    church, email, if plan == "full" { "Full licence" } else { "Pilot licence" }, length, key);
   fs::write(&file, text).map_err(|e| e.to_string())?;
   Ok(Made { key, file: file.display().to_string() })
 }
@@ -106,6 +109,8 @@ mod tests {
     std::env::set_var("HOME", home);
     let made = super::make_key("Love  Assemblies of God".into(), " Pastor@Love.org ".into(), "pilot".into(), "2027-12-31".into(), "2027-01-01".into(), "ab12cd34".into()).unwrap();
     println!("KEY={}", made.key);
+    let forever = super::make_key("Love Assemblies of God".into(), "pastor@love.org".into(), "full".into(), "never".into(), "2027-01-01".into(), "ef56ab78".into()).unwrap();
+    println!("NEVER={}", forever.key);
     assert!(super::make_key("".into(), "a@b.c".into(), "pilot".into(), "2027-12-31".into(), "2027-01-01".into(), "x".into()).is_err());
     assert!(super::make_key("X".into(), "nope".into(), "pilot".into(), "2027-12-31".into(), "2027-01-01".into(), "x".into()).is_err());
     assert!(super::make_key("X".into(), "a@b.c".into(), "pilot".into(), "2026-12-31".into(), "2027-01-01".into(), "x".into()).is_err());

@@ -2,7 +2,7 @@ import { idbStore } from './store.js';
 import { createRepo } from './sync.js';
 import { API_URL, isTauri, isLocalEdition, APP_VERSION } from './config.js';
 import { checkForUpdate, signOutIfInstalledOutsideUpdater } from './updater.js';
-import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, daysUntil, countdownLabel, sum, money, passwordField, modal, isNetworkError, brandLogo, progress, revealInSettings, roleLabel, printPage } from './ui.js';
+import { h, toast, avatar, fitLogoToBackground, fmtDate, today, nextOccurrence, daysUntil, countdownLabel, sum, money, passwordField, modal, isNetworkError, brandLogo, progress, revealInSettings, roleLabel, printPage, inIds } from './ui.js';
 import { icon } from './icons.js';
 import { openRestore } from './restore.js';
 import { getTheme, setTheme, withColourFade } from './theme.js';
@@ -153,6 +153,11 @@ const isEditingPage = () => {
   return pointerDownInApp || (!!el && el !== document.body && !!el.closest('#app'));
 };
 
+// While signing in, the button shows how many records have come down so far: on a new PC (or after
+// restoring a backup) the church's whole record is copied into the app once, which for a large
+// church with years of records takes a while, and a button that just says "Signing in…" looks stuck.
+let onPulled = null;
+const showPulled = (btn) => { onPulled = (n) => { if (n < 2000) return; btn.replaceChildren(h('span', { class: 'spinner', 'aria-hidden': 'true' }), ` Getting the church's records ready… ${n.toLocaleString()} so far`); }; };
 async function sync({ quiet = true } = {}) {
   // The desktop edition's server is on this same PC, so "no internet" never means it can't sync.
   if (syncing || (!isLocalEdition && !navigator.onLine) || !(await repo.user())) return;
@@ -170,7 +175,7 @@ async function sync({ quiet = true } = {}) {
   const maybeRender = () => { if (!quiet) render(); else if (changed && !isEditingPage()) render({ background: true }); };
   if (!quiet) render();
   try {
-    const r = await repo.sync();
+    const r = await repo.sync({ onProgress: (n) => onPulled?.(n) });
     if (r.pulled || r.pushed || r.rejected || r.conflicted) changed = true;
     if (r.rejected) toast(`${r.rejected} change${r.rejected > 1 ? 's were' : ' was'} not accepted — you may not have permission. Use Settings → Re-download data to refresh.`, 'err');
     if (r.conflicted) toast(`${r.conflicted} change${r.conflicted > 1 ? 's were' : ' was'} overtaken by an edit from another device — the newer version was kept.`, 'err');
@@ -306,7 +311,7 @@ function buildNotifications({ user, members, attendance, programmes, pledges, tx
     const church = attendance.filter((a) => !a.ministryId).sort((a, b) => b.date.localeCompare(a.date));
     const recentThree = church.slice(0, 3);
     if (recentThree.length === 3) {
-      const absent = members.filter((m) => m.status === 'member' && attendance.some((a) => a.presentIds?.includes(m.id)) && !recentThree.some((a) => a.presentIds?.includes(m.id)));
+      const absent = members.filter((m) => m.status === 'member' && attendance.some((a) => inIds(a.presentIds, m.id)) && !recentThree.some((a) => inIds(a.presentIds, m.id)));
       if (absent.length) raw.push({ key: `absent:${absent.map((m) => m.id).sort().join(',')}`, ic: 'attendance', text: `${absent.length} member${absent.length === 1 ? '' : 's'} missed the last 3 services`, tab: 'attendance' });
     }
     for (const p of programmes) {
@@ -694,7 +699,9 @@ function drawSignIn() {
     try {
       await repo.login(emailInput.value.trim(), f.elements.password.value);
       try { localStorage.setItem('lastEmail', emailInput.value.trim()); } catch {}
-      await sync(); render();
+      showPulled(btn);
+      try { await sync(); } finally { onPulled = null; }
+      render();
     } catch (ex) {
       err.textContent = isNetworkError(ex) ? NO_RECORDS : ex.status === 401 ? 'Wrong email or password.' : ex.message;
       btn.disabled = false;
@@ -961,7 +968,9 @@ function renderLogin() {
             if (!isNetworkError(ex)) throw ex;
             await repo.loginOffline(email, password); // couldn't even reach the server — fall back to this device's saved copy, if any
           }
-          await sync(); render();
+          showPulled(btn);
+          try { await sync(); } finally { onPulled = null; }
+          render();
         } else {
           const email = g('email');
           await repo.registerChurch({ churchName: g('church'), name: g('name'), email, password: f.elements.password.value });

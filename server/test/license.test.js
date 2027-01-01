@@ -74,3 +74,19 @@ test('trial, then a key for this church, reminder, and read-only after it ends',
   assert.equal((await call('POST', '/license/activate', { key: key('Love Assemblies of God', '2028-12-31') }, sec.token)).status, 403);
   server.close();
 });
+
+test('an unlimited key ("never") does not end, even after a licence has run out', async () => {
+  const clock = { t: Date.parse('2027-01-01T10:00:00') };
+  const { server, call } = await setup(clock);
+  const o = (await call('POST', '/auth/register-church', { churchName: 'Love Assemblies of God', name: 'Joel', email: 'j@x.org', password: 'password1' })).body;
+  assert.equal(readKey(key('Love Assemblies of God', 'never', 'full'), pub).unlimited, true);
+  assert.equal(readKey(key('Love Assemblies of God', 'forever'), pub), null);       // only "never" or a date
+  clock.t += 40 * DAY;                                                             // trial over
+  const ok = await call('POST', '/license/activate', { key: key('Love Assemblies of God', 'never', 'full') }, o.token);
+  assert.equal(ok.status, 200); assert.equal(ok.body.state, 'active'); assert.equal(ok.body.unlimited, true); assert.equal(ok.body.until, null);
+  clock.t = Date.parse('2060-01-01T10:00:00');
+  const st = (await call('GET', '/license', null, o.token)).body;
+  assert.equal(st.canWrite, true); assert.equal(st.remind, false);
+  assert.equal((await push(call, o.token)).status, 200);
+  server.close();
+});

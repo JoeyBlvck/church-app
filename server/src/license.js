@@ -44,8 +44,10 @@ export function readKey(key, publicKeyPem = PUBLIC_KEY_PEM) {
   try {
     if (!crypto.verify(null, Buffer.from(m[1]), crypto.createPublicKey(publicKeyPem), unb64url(m[2]))) return null;
     const p = JSON.parse(unb64url(m[1]).toString('utf8'));
-    if (p?.v !== 1 || !p.c || !/^\d{4}-\d{2}-\d{2}$/.test(p.u ?? '')) return null;
-    return { church: p.c, email: p.e ? String(p.e).toLowerCase() : null, plan: p.p === 'full' ? 'full' : 'pilot', until: p.u, issued: p.i ?? null, key: k };
+    // u is the last day the key works, or "never" for a key with no end (unlimited).
+    if (p?.v !== 1 || !p.c || !(p.u === 'never' || /^\d{4}-\d{2}-\d{2}$/.test(p.u ?? ''))) return null;
+    const unlimited = p.u === 'never';
+    return { church: p.c, email: p.e ? String(p.e).toLowerCase() : null, plan: p.p === 'full' ? 'full' : 'pilot', until: unlimited ? null : p.u, unlimited, issued: p.i ?? null, key: k };
   } catch { return null; }
 }
 
@@ -79,6 +81,7 @@ export function createLicense({ db, dataDir, publicKeyPem = PUBLIC_KEY_PEM, now 
     if (!name) return { state: 'setup', canWrite: true }; // no church yet: the first-run setup screen
     const lic = s.key ? readKey(s.key, publicKeyPem) : null;
     const valid = lic && !mismatch(lic) ? lic : null;
+    if (valid?.unlimited) return { state: 'active', canWrite: true, remind: false, church: name, plan: valid.plan, until: null, unlimited: true, daysLeft: null };
     const endDay = valid ? valid.until : isoDay((s.trialStart ?? t) + TRIAL_DAYS * DAY);
     // A key is good to the end of its last day.
     const daysLeft = Math.ceil((new Date(`${endDay}T23:59:59`).getTime() - t) / DAY);
@@ -99,7 +102,7 @@ export function createLicense({ db, dataDir, publicKeyPem = PUBLIC_KEY_PEM, now 
     const why = mismatch(lic);
     if (why) throw new Error(why);
     const t = today();
-    if (new Date(`${lic.until}T23:59:59`).getTime() <= t) throw new Error(`That key ended on ${lic.until}. Ask Joey Studios for a new one.`);
+    if (!lic.unlimited && new Date(`${lic.until}T23:59:59`).getTime() <= t) throw new Error(`That key ended on ${lic.until}. Ask Joey Studios for a new one.`);
     write({ ...read(), key: lic.key, activatedAt: t });
     return status();
   }

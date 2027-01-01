@@ -251,9 +251,9 @@ export function createRepo(store, { baseUrl, fetchImpl = globalThis.fetch, now =
     lastSync: () => store.getMeta('lastSync'),
 
     // ---- sync ----
-    async pending() { return (await store.dirty()).length; },
+    async pending() { return store.dirtyCount ? store.dirtyCount() : (await store.dirty()).length; },
 
-    async sync() {
+    async sync({ onProgress } = {}) {
       // 1) push
       const dirty = await store.dirty();
       let rejected = 0, conflicted = 0;
@@ -300,7 +300,7 @@ export function createRepo(store, { baseUrl, fetchImpl = globalThis.fetch, now =
       let cursor = (await store.getMeta('cursor')) ?? 0;
       let more = true, pulled = 0, scopeChecked = false;
       while (more) {
-        let page = await http('GET', `/sync/pull?since=${cursor}`);
+        let page = await http('GET', `/sync/pull?since=${cursor}&limit=1000`);
         // What this login may see changed (a leader now also has the sub-ministries under theirs, or
         // was given another ministry): start again from the beginning, so the records that were
         // never sent before come down too. Nothing waiting to be sent is lost: the push above ran
@@ -311,18 +311,17 @@ export function createRepo(store, { baseUrl, fetchImpl = globalThis.fetch, now =
           if (had !== page.scope && cursor > 0) {
             if (!(await store.dirty()).length) await store.wipeData();
             cursor = 0;
-            page = await http('GET', `/sync/pull?since=0`);
+            page = await http('GET', `/sync/pull?since=0&limit=1000`);
           }
           await store.setMeta('scope', page.scope);
         }
-        for (const c of page.changes) {
-          const local = await store.get(c.collection, c.id);
-          if (local?.dirty) continue; // a pending local edit will be reconciled by its own push (ok or conflict)
-          await store.put({ collection: c.collection, id: c.id, data: c.data, updatedAt: c.updatedAt, deleted: c.deleted, dirty: false, seq: c.seq });
-          pulled++;
-        }
+        const recs = page.changes.map((c) => ({ collection: c.collection, id: c.id, data: c.data, updatedAt: c.updatedAt, deleted: c.deleted, dirty: false, seq: c.seq }));
+        // A pending local edit is skipped: it will be reconciled by its own push (ok or conflict).
+        if (store.putPulled) pulled += await store.putPulled(recs);
+        else for (const r of recs) { if ((await store.get(r.collection, r.id))?.dirty) continue; await store.put(r); pulled++; }
         cursor = page.cursor; more = page.more;
         await store.setMeta('cursor', cursor);
+        onProgress?.(pulled);
       }
       await store.setMeta('lastSync', now());
       emit();

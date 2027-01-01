@@ -34,12 +34,12 @@ export async function settingsView({ repo, user, sync, rerender, go }) {
   const licence = isLocalEdition ? await repo.licence().catch(() => null) : null;
   const licenceCard = licence && licence.state !== 'none' && (() => {
     const planName = licence.plan === 'full' ? 'Full licence' : licence.plan === 'pilot' ? 'Pilot licence' : 'Free trial';
-    const stateLine = !licence.canWrite ? `Ended on ${fmtDate(licence.until)}` : `Valid until ${fmtDate(licence.until)} (${licence.daysLeft} day${licence.daysLeft === 1 ? '' : 's'} left)`;
+    const stateLine = licence.unlimited ? 'Unlimited: it does not end' : !licence.canWrite ? `Ended on ${fmtDate(licence.until)}` : `Valid until ${fmtDate(licence.until)} (${licence.daysLeft} day${licence.daysLeft === 1 ? '' : 's'} left)`;
     const keyIn = h('textarea', { name: 'key', rows: 3, placeholder: 'CF1.…  (paste the whole key from Joey Studios)', spellcheck: false, autocomplete: 'off', class: 'licence-key-in' });
     const form = canManageChurch && h('form', { onsubmit: async (e) => {
       e.preventDefault();
       const btn = form.querySelector('button'); btn.disabled = true;
-      try { const st = await repo.activateLicence(keyIn.value); toast(`Licence saved: ${st.plan === 'full' ? 'full licence' : 'pilot licence'} until ${fmtDate(st.until)}.`); rerender(); }
+      try { const st = await repo.activateLicence(keyIn.value); toast(`Licence saved: ${st.plan === 'full' ? 'full licence' : 'pilot licence'}${st.unlimited ? ', unlimited' : ` until ${fmtDate(st.until)}`}.`); rerender(); }
       catch (ex) { toast(ex.message, 'err'); btn.disabled = false; }
     } }, field(licence.state === 'active' ? 'Enter a new key (to renew)' : 'Licence key', keyIn), h('p', { class: 'actions' }, h('button', { class: 'btn' }, 'Save key')));
     return h('div', { class: 'card', id: 'licence' }, h('b', {}, 'Licence'),

@@ -56,12 +56,19 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
       const inp = h('input', { type: 'number', min: '0', step: '0.01', inputmode: 'decimal', class: 'amount-in', placeholder: '0.00', value: amounts.get(key) ?? '',
         'aria-label': 'Amount', oninput: () => { if (inp.value) amounts.set(key, inp.value); else amounts.delete(key); updateFoot(); },
         // Enter jumps to the next person's box, so a whole stack of envelopes can be typed without the mouse.
-        onkeydown: (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const all = [...root.querySelectorAll('.amount-in')]; all[all.indexOf(inp) + 1]?.focus(); } });
+        onkeydown: (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const all = [...root.querySelectorAll('.amount-in')]; const next = all[all.indexOf(inp) + 1];
+          if (next && !next.closest('.unnamed-row')) return next.focus();
+          const more = root.querySelector('.show-more button'); // reached the end of those shown: show the next people
+          if (more) { const i = all.indexOf(inp); more.click(); root.querySelectorAll('.amount-in')[i + 1]?.focus(); } else next?.focus(); } });
       return inp;
     };
-    const drawRows = () => {
+    // PAGE people at a time (see members.js): amounts typed stay in `amounts` when more are shown.
+    const PAGE = 100;
+    let shown = PAGE;
+    const drawRows = (keepShown) => {
+      if (keepShown !== true) shown = PAGE;
       const list = people.filter(matches);
-      tbody.replaceChildren(...list.map((m) => {
+      tbody.replaceChildren(...[...list.slice(0, shown).map((m) => {
         const mine = rowsOf(m.id), today_ = mine.filter((t) => t.date === view.date);
         return h('tr', {},
           h('td', {}, h('div', { class: 'giver' }, avatar(m.name, m.photo, 30), h('div', {}, nameOf(m), m.phone && h('small', {}, m.phone)))),
@@ -70,11 +77,14 @@ export function givingRegister({ repo, user, members, ministries, tx, accounts, 
           h('td', { class: 'num' }, today_.length ? h('span', { class: 'pill good' }, money(given(today_))) : h('span', { class: 'hint' }, '—')),
           h('td', { class: 'num' }, amountBox(m.id)));
       }),
+      list.length > shown && h('tr', { class: 'show-more noprint' }, h('td', { colspan: 5 },
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => { shown += PAGE; drawRows(true); } }, `Show ${Math.min(PAGE, list.length - shown)} more`),
+        h('span', { class: 'hint' }, ` Showing ${shown} of ${list.length}. Or find a member above.`))),
       // Envelopes with no name on them still count towards the total.
       !view.q && !view.ministry && h('tr', { class: 'unnamed-row' },
         h('td', {}, h('div', { class: 'giver' }, h('span', { class: 'avatar', style: 'width:30px;height:30px;line-height:30px;font-size:11px' }, '?'), h('div', {}, h('b', {}, 'No name'), h('small', {}, 'Given without a name on it')))),
         h('td', {}), h('td', {}), h('td', { class: 'num' }, (() => { const t = ofType.filter((x) => !x.memberId && x.date === view.date); return t.length ? h('span', { class: 'pill good' }, money(given(t))) : h('span', { class: 'hint' }, '—'); })()),
-        h('td', { class: 'num' }, amountBox('_unnamed'))));
+        h('td', { class: 'num' }, amountBox('_unnamed')))].filter(Boolean));
       if (!list.length) tbody.append(h('tr', {}, h('td', { colspan: 5 }, empty('Nobody matches that search.'))));
     };
     const saveAll = async () => {

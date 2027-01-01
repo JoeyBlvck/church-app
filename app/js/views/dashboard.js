@@ -1,5 +1,5 @@
 import { h, byName, sum, money, today, fmtDate, monthKey, barChart, ringStat, relTime, empty, attendanceCount, signedAmount,
-  nextOccurrence, daysUntil, countdownLabel, fitLogoToBackground, dateKey, avatar, segmentDonut, genderSplit, modal, ageFromBirthday } from '../ui.js';
+  nextOccurrence, daysUntil, countdownLabel, fitLogoToBackground, dateKey, avatar, segmentDonut, genderSplit, modal, ageFromBirthday, inIds } from '../ui.js';
 import { icon } from '../icons.js';
 import { rollYearlyProgrammes } from '../programme-link.js';
 import { STATUSES, showMembersFiltered } from './members.js';
@@ -64,7 +64,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   // Late still counts as "seen" here — they showed up, just not on time — so only Present/Late
   // keep someone off this list; Excused does not (a known reason for missing is still worth a
   // pastoral check-in, same as before Late/Excused existed).
-  const seenIn = (a, id) => a.presentIds?.includes(id) || a.lateIds?.includes(id);
+  const seenIn = (a, id) => inIds(a.presentIds, id) || inIds(a.lateIds, id);
   const absent = recent.length === 3 ? members.filter((m) => m.status === 'member' && att.some((a) => seenIn(a, m.id)) && !recent.some((a) => seenIn(a, m.id))) : [];
 
   // `all`: show every item (scrolling if there are many) instead of the first six and "+ N more".
@@ -233,7 +233,7 @@ export async function dashboardView({ repo, user, ministries, members, go, quick
   const year = todayStr.slice(0, 4);
   const sundaysThisYear = church.filter((a) => a.date.startsWith(year));
   const faithful = sundaysThisYear.length >= 3 ? members.filter((m) => !['deceased'].includes(m.status))
-    .map((m) => { const came = sundaysThisYear.filter((a) => seenIn(a, m.id)); return { m, n: came.length, late: came.filter((a) => a.lateIds?.includes(m.id)).length }; })
+    .map((m) => { const came = sundaysThisYear.filter((a) => seenIn(a, m.id)); return { m, n: came.length, late: came.filter((a) => inIds(a.lateIds, m.id)).length }; })
     .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || a.late - b.late || a.m.name.localeCompare(b.m.name)).slice(0, 5) : [];
   const faithfulCard = wantsPeople && h('div', { class: 'card faithful-card' },
     h('div', { class: 'faithful-head' }, h('b', { class: 'faithful-title' }, h('span', { class: 'faithful-ico' }, icon('trophy', { size: 16 })), 'Faithful attenders'), h('span', { class: 'hint' }, `Church services in ${year}`)),

@@ -509,6 +509,20 @@ td.sel-col input[type=checkbox], th.sel-col input[type=checkbox] { display:block
    its art reaches the edges of the square, against the box's rounded corners. */
 .photo-preview.fit-contain { overflow:visible; }
 .photo-preview.fit-contain img { object-fit:contain; }
+.photo-pick-btns { display:flex; gap:6px; margin-top:6px; }
+/* framePhoto: a square frame with the circle that will show, the rest dimmed */
+.frame-wrap { display:flex; flex-direction:column; align-items:center; gap:12px; }
+.frame-wrap .hint { text-align:center; max-width:340px; margin:0; }
+.frame-stage { position:relative; overflow:hidden; border-radius:12px; background:#111; cursor:grab; touch-action:none; user-select:none; outline:none; }
+.frame-stage:focus-visible { box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 45%, transparent); }
+.frame-stage.dragging { cursor:grabbing; }
+.frame-pic { position:absolute; left:0; top:0; max-width:none; transform-origin:0 0; pointer-events:none; }
+.frame-ring { position:absolute; inset:0; pointer-events:none; border-radius:12px; }
+.frame-stage.round .frame-ring { border-radius:50%; box-shadow:0 0 0 400px rgba(0,0,0,.5); outline:2px solid rgba(255,255,255,.85); outline-offset:-2px; }
+.frame-tools { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center; }
+.frame-tools input[type=range] { width:130px; }
+.frame-wrap .actions { align-self:stretch; justify-content:flex-end; }
+
 /* no border-radius on the image itself — rounding the <img>'s own box cut the corners off
    any logo whose art reaches the edges of the square (most logos that aren't wide/thin like
    the earlier test one). The rounded LOOK still comes through fine: .brand-mark's own
@@ -1647,3 +1661,7 @@ button.fd-cell.free:hover { border-color:var(--good, #16a34a); box-shadow:0 0 0 
 .licence-status.bad { background:color-mix(in srgb, #dc2626 12%, var(--panel)); }
 .licence-key-in { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; word-break:break-all; }
 @media (max-width:760px) { .licence-bar { flex-wrap:wrap; margin-top:0; } }
+/* "Show more" under a long list (Members, giving registers) */
+.show-more { display:flex; align-items:center; gap:12px; justify-content:center; padding:12px; list-style:none; }
+tr.show-more td { text-align:center; padding:12px; }
+tr.show-more .btn { margin-right:10px; }

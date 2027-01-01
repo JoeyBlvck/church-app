@@ -36,6 +36,8 @@
   .key { font:12px/1.5 ui-monospace, Menlo, monospace; word-break:break-all; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; user-select:all; }
   .err { display:none; margin-top:12px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--bad) 10%, var(--panel)); color:var(--bad); font-weight:600; }
   .err.show { display:block; }
+  .btn.ghost.on { background:var(--primary); color:#fff; border-color:var(--primary); }
+  input:disabled { opacity:.45; }
   .missing { border-color:color-mix(in srgb, var(--bad) 45%, var(--line)); }
   table { width:100%; border-collapse:collapse; font-size:13.5px; }
   th { text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--mute); padding:8px 8px; border-bottom:1px solid var(--line); }
@@ -78,6 +80,8 @@
       <button class="btn ghost sm" type="button" data-months="6">6 months</button>
       <button class="btn ghost sm" type="button" data-months="12">1 year</button>
       <button class="btn ghost sm" type="button" data-months="24">2 years</button>
+      <button class="btn ghost sm" type="button" data-months="60">5 years</button>
+      <button class="btn ghost sm" type="button" id="foreverBtn">Unlimited</button>
     </div>
     <div class="err" id="err"></div>
     <div class="result" id="result">
@@ -105,9 +109,15 @@
   const nice = (s) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2000); };
   const copy = async (t, what) => { try { await navigator.clipboard.writeText(t); toast(`${what} copied`); } catch { toast('Could not copy: select it and press ⌘C'); } };
-  let plan = 'pilot', rows = [], last = null;
+  let plan = 'pilot', rows = [], last = null, forever = false;
+  // Unlimited: no last day; the date box is set aside until a length or a date is picked again.
+  const setForever = (on) => {
+    forever = on; $('until').disabled = on; $('foreverBtn').classList.toggle('on', on);
+    if (on) $('lengthHint').textContent = 'Unlimited: this key never ends.'; else lengthHint();
+  };
+  const ends = (m) => m.until === 'never' ? 'unlimited (no end date)' : `valid until ${nice(m.until)}`;
 
-  const setMonths = (n) => { const d = new Date(); d.setMonth(d.getMonth() + n); d.setDate(d.getDate() - 1); $('until').value = iso(d); lengthHint(); };
+  const setMonths = (n) => { setForever(false); const d = new Date(); d.setMonth(d.getMonth() + n); d.setDate(d.getDate() - 1); $('until').value = iso(d); lengthHint(); };
   const lengthHint = () => {
     const v = $('until').value; if (!v) return ($('lengthHint').textContent = '');
     const days = Math.round((new Date(`${v}T00:00:00`) - new Date(iso(new Date()) + 'T00:00:00')) / 86400000);
@@ -115,20 +125,22 @@
   };
   document.querySelectorAll('[data-months]').forEach((b) => b.onclick = () => setMonths(Number(b.dataset.months)));
   $('until').oninput = lengthHint;
+  $('foreverBtn').onclick = () => setForever(!forever);
   document.querySelectorAll('#plan button').forEach((b) => b.onclick = () => { plan = b.dataset.v; document.querySelectorAll('#plan button').forEach((x) => x.classList.toggle('on', x === b)); });
   $('folderBtn').onclick = () => invoke('open_folder');
 
-  const message = (m) => `Hello! Here is the licence key for The ChurchFlow (${m.church}).\n\n${m.plan === 'full' ? 'Full licence' : 'Pilot licence'}, valid until ${nice(m.until)}.\n\nTo enter it: open The ChurchFlow, go to Settings > Church > Licence, paste the key below and press Save key.\n\n${m.key}\n\nJoey Studios · 0547580808`;
+  const message = (m) => `Hello! Here is the licence key for The ChurchFlow (${m.church}).\n\n${m.plan === 'full' ? 'Full licence' : 'Pilot licence'}, ${ends(m)}.\n\nTo enter it: open The ChurchFlow, go to Settings > Church > Licence, paste the key below and press Save key.\n\n${m.key}\n\nJoey Studios · 0547580808`;
 
   $('make').onclick = async () => {
-    const church = $('church').value.trim(), email = $('email').value.trim(), until = $('until').value;
-    ['church', 'email', 'until'].forEach((k) => $(k).classList.toggle('missing', !$(k).value.trim()));
+    const church = $('church').value.trim(), email = $('email').value.trim(), until = forever ? 'never' : $('until').value;
+    ['church', 'email'].forEach((k) => $(k).classList.toggle('missing', !$(k).value.trim()));
+    $('until').classList.toggle('missing', !until);
     $('err').classList.remove('show');
     try {
       const nonce = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
       const r = await invoke('make_key', { church, email, plan, until, issued: iso(new Date()), nonce });
       last = { church, email: email.toLowerCase(), plan, until, key: r.key };
-      $('who').textContent = `${church} · ${last.email} · ${plan === 'full' ? 'Full' : 'Pilot'} until ${nice(until)}`;
+      $('who').textContent = `${church} · ${last.email} · ${plan === 'full' ? 'Full' : 'Pilot'}, ${ends({ until })}`;
       $('key').textContent = r.key;
       $('savedAt').textContent = `Saved in the keys folder.`;
       $('result').classList.add('show');
@@ -145,9 +157,9 @@
     $('list').replaceChildren(...shown.map((r) => {
       const [issued, church, email, p, until, key] = r;
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td><b></b></td><td></td><td><span class="pill ${p === 'full' ? 'full' : ''}">${p === 'full' ? 'Full' : 'Pilot'}</span></td><td class="${until < today ? 'ended' : ''}"></td><td></td><td></td>`;
+      tr.innerHTML = `<td><b></b></td><td></td><td><span class="pill ${p === 'full' ? 'full' : ''}">${p === 'full' ? 'Full' : 'Pilot'}</span></td><td class="${until !== 'never' && until < today ? 'ended' : ''}"></td><td></td><td></td>`;
       tr.children[0].firstChild.textContent = church; tr.children[1].textContent = email ?? '';
-      tr.children[3].textContent = until ? nice(until) + (until < today ? ' (ended)' : '') : ''; tr.children[4].textContent = issued ? nice(issued) : '';
+      tr.children[3].textContent = until === 'never' ? 'Unlimited' : until ? nice(until) + (until < today ? ' (ended)' : '') : ''; tr.children[4].textContent = issued ? nice(issued) : '';
       const b = document.createElement('button'); b.className = 'btn ghost sm'; b.textContent = 'Copy message';
       b.onclick = () => copy(message({ church, email, plan: p, until, key }), 'WhatsApp message');
       const again = document.createElement('button'); again.className = 'btn ghost sm'; again.textContent = 'Renew'; again.style.marginLeft = '6px';

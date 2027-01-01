@@ -123,7 +123,7 @@ export const attendanceCount = (a) => (a.presentIds?.length ?? 0) + (a.lateIds?.
 // between attendance.js's own take-attendance form and ministries.js's identical inline one, so
 // the three-state behaviour (and its little bit of DOM bookkeeping) only lives in one place.
 export function attendanceChecklist(people, rec) {
-  const statusOf = (p) => (rec.presentIds?.includes(p.id) ? 'present' : rec.lateIds?.includes(p.id) ? 'late' : rec.excusedIds?.includes(p.id) ? 'excused' : null);
+  const statusOf = (p) => (inIds(rec.presentIds, p.id) ? 'present' : inIds(rec.lateIds, p.id) ? 'late' : inIds(rec.excusedIds, p.id) ? 'excused' : null);
   const status = new Map(people.map((p) => [p.id, statusOf(p)]));
   const STATUS_BTNS = [['present', 'P', 'Present'], ['late', 'L', 'Late'], ['excused', 'E', 'Excused']];
   let onChange = () => {}, scope = null;
@@ -287,7 +287,9 @@ export function toast(msg, kind = 'ok') {
 export function modal(title, body, { wide = false, xwide = false, onClose } = {}) {
   let closed = false;
   const close = () => { if (closed) return; closed = true; back.classList.add('closing'); setTimeout(() => back.remove(), 140); document.removeEventListener('keydown', esc); onClose?.(); };
-  const esc = (e) => e.key === 'Escape' && close();
+  // Escape closes only the window on top: a window opened over another (framing a photo over the
+  // member form, say) must not take the one underneath with it.
+  const esc = (e) => e.key === 'Escape' && [...document.querySelectorAll('.backdrop:not(.closing)')].pop() === back && close();
   // A click on the dark background closes the window -- but only when the press started there too.
   // Selecting text in a box and letting go of the mouse outside the window also counts as a "click"
   // on the background, and must not throw away what was being typed.
@@ -553,6 +555,18 @@ export function initials(name) {
 // client-side, in the browser, into a small base64 data URI that just rides along as an
 // ordinary field on the record — well under the sync request's size limit even alongside
 // whatever else is in the same batch. maxSize bounds the longer edge in pixels.
+// "Was this person at that service?" asked of many people across many services (a member's history,
+// reports, Home) used to search each record's list of IDs every time: with a few thousand members
+// and years of services that is billions of steps. inIds keeps one Set per list, made the first
+// time it is asked and reused after (records are kept in memory between screens, see store.js).
+const idSets = new WeakMap();
+export function inIds(list, id) {
+  if (!list) return false;
+  let s = idSets.get(list);
+  if (!s) { s = new Set(list); idSets.set(list, s); }
+  return s.has(id);
+}
+
 export function compressImage(file, { maxSize = 320, quality = 0.72, maxBytes = 500 * 1024 } = {}) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) return reject(new Error('Please choose an image file.'));
@@ -697,22 +711,109 @@ export function avatar(name, photo, size = 34) {
 // `fit: 'contain'` shows the whole picture letterboxed instead of cropping it to fill the
 // box — right for a logo (which may not be square, and shouldn't lose its edges), wrong for
 // a person's photo or a background image (those are meant to fill the frame).
-export function photoPicker(current, onChange, { round = false, label = 'Photo', compress, fit = 'cover' } = {}) {
+// ---- framing a photo ----
+// Passport pictures are shown in a circle everywhere (member list, profile, ID cards), so a face
+// that sits high or low in the original gets cut off. framePhoto opens the picture in a square
+// frame with the circle marked: drag it (or use the arrow keys) to place the face, and zoom in.
+// It resolves with the framed square as a File, ready for compressImage, or null if cancelled.
+// What is framed is what is saved, so every place the photo appears shows the same thing.
+export function framePhoto(src, { round = true, title = 'Frame the photo' } = {}) {
+  return new Promise((resolve) => {
+    const S = 280; // the frame, in screen pixels
+    const img = new Image();
+    img.onerror = () => { toast('That picture could not be opened.', 'err'); resolve(null); };
+    img.onload = () => {
+      const base = S / Math.min(img.naturalWidth, img.naturalHeight); // smallest scale that fills the frame
+      let zoom = 1, ox = 0, oy = 0, done = false;
+      const pic = h('img', { src, alt: '', draggable: 'false', class: 'frame-pic' });
+      const scale = () => base * zoom;
+      const clamp = () => {
+        const w = img.naturalWidth * scale(), hgt = img.naturalHeight * scale();
+        ox = Math.min(0, Math.max(S - w, ox)); oy = Math.min(0, Math.max(S - hgt, oy));
+        pic.style.width = `${w}px`; pic.style.height = `${hgt}px`; pic.style.transform = `translate(${ox}px, ${oy}px)`;
+      };
+      // Start centred side to side; a tall photo starts nearer its top, where a face usually is,
+      // rather than at its middle (which cuts the head off).
+      const centre = () => { ox = (S - img.naturalWidth * scale()) / 2; oy = (S - img.naturalHeight * scale()) * (img.naturalHeight > img.naturalWidth ? 0.2 : 0.5); clamp(); };
+      // Zoom about the middle of the frame, so the face being looked at stays put.
+      const setZoom = (z) => {
+        const cx = (S / 2 - ox) / scale(), cy = (S / 2 - oy) / scale();
+        zoom = Math.min(4, Math.max(1, z));
+        ox = S / 2 - cx * scale(); oy = S / 2 - cy * scale(); clamp();
+        zoomIn.value = String(Math.round(zoom * 100));
+      };
+      const stage = h('div', { class: `frame-stage ${round ? 'round' : ''}`, tabindex: '0', style: `width:${S}px;height:${S}px`, 'aria-label': 'Drag the photo to place it' }, pic, h('div', { class: 'frame-ring' }));
+      let drag = null;
+      stage.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, ox, oy }; stage.setPointerCapture(e.pointerId); stage.classList.add('dragging'); });
+      stage.addEventListener('pointermove', (e) => { if (!drag) return; ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; clamp(); });
+      const endDrag = () => { drag = null; stage.classList.remove('dragging'); };
+      stage.addEventListener('pointerup', endDrag); stage.addEventListener('pointercancel', endDrag);
+      stage.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.06 : 1 / 1.06)); }, { passive: false });
+      stage.addEventListener('keydown', (e) => {
+        const step = e.shiftKey ? 20 : 5, moves = { ArrowUp: [0, -step], ArrowDown: [0, step], ArrowLeft: [-step, 0], ArrowRight: [step, 0] };
+        // An arrow moves the photo that way, as dragging does.
+        if (moves[e.key]) { ox += moves[e.key][0]; oy += moves[e.key][1]; clamp(); e.preventDefault(); }
+      });
+      const zoomIn = h('input', { type: 'range', min: '100', max: '400', step: '1', value: '100', oninput: (e) => setZoom(Number(e.target.value) / 100), 'aria-label': 'Zoom' });
+      const nudge = (dx, dy, label, ic) => h('button', { type: 'button', class: 'btn ghost sm', title: label, 'aria-label': label, onclick: () => { ox += dx; oy += dy; clamp(); } }, ic);
+      const finish = (ok) => {
+        if (done) return; done = true; m.close();
+        if (!ok) return resolve(null);
+        const OUT = 640, c = document.createElement('canvas'); c.width = c.height = OUT;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, OUT, OUT);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, -ox / scale(), -oy / scale(), S / scale(), S / scale(), 0, 0, OUT, OUT);
+        c.toBlob((b) => resolve(b ? new File([b], 'photo.jpg', { type: 'image/jpeg' }) : null), 'image/jpeg', 0.92);
+      };
+      const m = modal(title, h('div', { class: 'frame-wrap' },
+        h('p', { class: 'hint' }, 'Drag the photo to place the face inside the circle, and zoom in if it is small. The arrow keys move it a little at a time.'),
+        stage,
+        h('div', { class: 'frame-tools' },
+          h('span', { class: 'hint' }, 'Zoom'), zoomIn,
+          nudge(0, -10, 'Move up', '↑'), nudge(0, 10, 'Move down', '↓'), nudge(-10, 0, 'Move left', '←'), nudge(10, 0, 'Move right', '→'),
+          h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { zoom = 1; zoomIn.value = '100'; centre(); } }, 'Reset')),
+        h('p', { class: 'actions' },
+          h('button', { type: 'button', class: 'btn ghost', onclick: () => finish(false) }, 'Cancel'),
+          h('button', { type: 'button', class: 'btn', onclick: () => finish(true) }, 'Use photo'))),
+        { onClose: () => { if (!done) { done = true; resolve(null); } } });
+      centre();
+      stage.focus();
+    };
+    img.src = src;
+  });
+}
+
+// `frame`: open each chosen picture in framePhoto first (passport pictures); an Adjust button then
+// re-opens the saved one to move or zoom it again.
+export function photoPicker(current, onChange, { round = false, label = 'Photo', compress, fit = 'cover', frame = round } = {}) {
   let photo = current || null;
   const preview = h('div', { class: `photo-preview ${round ? 'round' : ''} ${fit === 'contain' ? 'fit-contain' : ''}` });
   const removeBtn = h('button', { type: 'button', class: 'btn ghost sm', style: 'display:none' }, 'Remove');
+  const adjustBtn = h('button', { type: 'button', class: 'btn ghost sm', style: 'display:none', title: 'Move or zoom the photo in its circle' }, 'Adjust');
   const draw = () => {
     preview.replaceChildren(photo ? h('img', { src: photo, alt: '' }) : icon('members', { size: 22 }));
     removeBtn.style.display = photo ? '' : 'none';
+    adjustBtn.style.display = photo && frame ? '' : 'none';
+  };
+  const framed = async (src) => {
+    const file = await framePhoto(src, { round });
+    if (!file) return;
+    photo = await compressImage(file, compress); draw(); onChange(photo);
   };
   const input = h('input', { type: 'file', accept: 'image/*', onchange: async (e) => {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
-    try { photo = await compressImage(file, compress); draw(); onChange(photo); } catch (ex) { toast(ex.message, 'err'); }
+    try {
+      if (!frame) { photo = await compressImage(file, compress); draw(); onChange(photo); return; }
+      if (!file.type.startsWith('image/')) throw new Error('Please choose an image file.');
+      const url = URL.createObjectURL(file);
+      try { await framed(url); } finally { URL.revokeObjectURL(url); }
+    } catch (ex) { toast(ex.message, 'err'); }
   } });
   removeBtn.addEventListener('click', () => { photo = null; draw(); onChange(null); });
+  adjustBtn.addEventListener('click', async () => { try { if (photo) await framed(photo); } catch (ex) { toast(ex.message, 'err'); } });
   draw();
-  return h('div', { class: 'field' }, h('label', {}, label), h('div', { class: 'photo-pick' }, preview, h('div', {}, input, removeBtn)));
+  return h('div', { class: 'field' }, h('label', {}, label), h('div', { class: 'photo-pick' }, preview, h('div', {}, input, h('div', { class: 'photo-pick-btns' }, adjustBtn, removeBtn))));
 }
 
 // ---- programme calendar (annual, some entries recurring) ----

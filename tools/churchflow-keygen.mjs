@@ -53,7 +53,9 @@ function makeKey(church, email, until, plan) {
   if (!fs.existsSync(PRIVATE)) throw new Error(`No private key in ${HOME_DIR}. Run: node churchflow-keygen.mjs init`);
   if (!church?.trim()) throw new Error('Type the church\'s name exactly as it is in the app (Settings shows it).');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email ?? '')) throw new Error('Type the email the church\'s super admin signs in with, like pastor@church.org.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(until ?? '') || Number.isNaN(Date.parse(until))) throw new Error('The last day must be written like 2027-12-31.');
+  // "never" (or "unlimited") makes a key with no last day.
+  if (/^(never|unlimited)$/i.test(String(until ?? '').trim())) until = 'never';
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(until ?? '') || Number.isNaN(Date.parse(until))) throw new Error('The last day must be written like 2027-12-31, or "never" for an unlimited key.');
   const p = plan === 'full' ? 'full' : 'pilot';
   const issued = new Date().toISOString().slice(0, 10);
   const payload = { v: 1, c: church.trim(), e: email.trim().toLowerCase(), p, u: until, i: issued, n: b64url(crypto.randomBytes(4)) };
@@ -64,8 +66,8 @@ function makeKey(church, email, until, plan) {
   if (!fs.existsSync(LOG)) fs.writeFileSync(LOG, 'issued,church,super admin email,plan,valid until,key\n');
   fs.appendFileSync(LOG, `${issued},"${church.trim().replace(/"/g, '""')}",${email.trim().toLowerCase()},${p},${until},${key}\n`);
   const keysDir = path.join(HOME_DIR, 'keys'); fs.mkdirSync(keysDir, { recursive: true });
-  const txt = path.join(keysDir, `${church.trim().replace(/[^\w -]+/g, '').replace(/\s+/g, ' ')} - ${p} until ${until}.txt`);
-  fs.writeFileSync(txt, `The ChurchFlow licence key for ${church.trim()} (super admin: ${email.trim().toLowerCase()})\n${p === 'full' ? 'Full licence' : 'Pilot licence'}, valid until ${until}\n\nIn The ChurchFlow: Settings > Church > Licence > paste the key > Save key.\n\n${key}\n\nJoey Studios · 0547580808\n`);
+  const txt = path.join(keysDir, `${church.trim().replace(/[^\w -]+/g, '').replace(/\s+/g, ' ')} - ${until === 'never' ? `${p} unlimited` : `${p} until ${until}`}.txt`);
+  fs.writeFileSync(txt, `The ChurchFlow licence key for ${church.trim()} (super admin: ${email.trim().toLowerCase()})\n${p === 'full' ? 'Full licence' : 'Pilot licence'}, ${until === 'never' ? 'unlimited (no end date)' : `valid until ${until}`}\n\nIn The ChurchFlow: Settings > Church > Licence > paste the key > Save key.\n\n${key}\n\nJoey Studios · 0547580808\n`);
   try { if (process.platform === 'darwin') execSync('pbcopy', { input: key }); } catch { /* no clipboard: fine */ }
   return { key, txt };
 }
@@ -80,12 +82,12 @@ try {
       const nextYear = new Date(); nextYear.setFullYear(nextYear.getFullYear() + 1); nextYear.setDate(nextYear.getDate() - 1);
       church = await rl.question('Church name (exactly as in the app): ');
       email = (await rl.question('Super admin\'s email (the one they sign in with): ')).trim();
-      until = (await rl.question(`Last day it works [${nextYear.toISOString().slice(0, 10)}]: `)).trim() || nextYear.toISOString().slice(0, 10);
+      until = (await rl.question(`Last day it works (or "never" for unlimited) [${nextYear.toISOString().slice(0, 10)}]: `)).trim() || nextYear.toISOString().slice(0, 10);
       plan = (await rl.question('Plan, pilot or full [pilot]: ')).trim().toLowerCase() || 'pilot';
       rl.close();
     }
     const { key, txt } = makeKey(church, email, until, plan);
-    console.log(`\nLicence key for ${church.trim()}, super admin ${email.trim().toLowerCase()} (${plan === 'full' ? 'full' : 'pilot'}, until ${until}):\n\n${key}\n`);
+    console.log(`\nLicence key for ${church.trim()}, super admin ${email.trim().toLowerCase()} (${plan === 'full' ? 'full' : 'pilot'}, ${/^(never|unlimited)$/i.test(until) ? 'unlimited' : `until ${until}`}):\n\n${key}\n`);
     console.log(`Saved to: ${txt}${process.platform === 'darwin' ? '\nAlso copied: paste it into WhatsApp.' : ''}`);
   }
 } catch (e) { console.error(`\n${e.message}`); process.exit(1); }
